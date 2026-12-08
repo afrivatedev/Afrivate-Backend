@@ -185,8 +185,12 @@ class OrganizationRepresentativeListCreateView(ListCreateAPIView):
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
             return OrganizationRepresentative.objects.none()
+        # Member check first: non-members must never see another org's directory.
         organization = _get_member_organization(self.request, self.kwargs['org_id'])
-        return organization.representatives.all()
+        # Defense in depth: always filter by this org id (never Organization.objects.all()).
+        return OrganizationRepresentative.objects.filter(
+            organization_id=organization.id
+        ).select_related('organization', 'user')
 
     def perform_create(self, serializer):
         organization = get_object_or_404(Organization, id=self.kwargs['org_id'])

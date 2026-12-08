@@ -106,3 +106,26 @@ class OpportunityEditWindowTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.opportunity.refresh_from_db()
         self.assertEqual(self.opportunity.description, 'Help us grow.')
+
+
+@override_settings(CACHES=TEST_CACHES)
+class SeedDevOpportunitiesCommandTests(TestCase):
+    def test_seed_command_is_idempotent_and_creates_open_listings(self):
+        from django.core.management import call_command
+
+        call_command('seed_dev_opportunities')
+        first_count = Opportunity.objects.filter(
+            link__startswith='https://afrivate.africa/seed/opportunities/'
+        ).count()
+        self.assertGreaterEqual(first_count, 6)
+
+        call_command('seed_dev_opportunities')
+        second_count = Opportunity.objects.filter(
+            link__startswith='https://afrivate.africa/seed/opportunities/'
+        ).count()
+        self.assertEqual(first_count, second_count)
+
+        response = APIClient().get(reverse('opportunity-list'))
+        self.assertEqual(response.status_code, 200)
+        # Paginated public list should surface the seeded rows.
+        self.assertGreaterEqual(response.data.get('count', 0), first_count)
