@@ -102,6 +102,7 @@ INSTALLED_APPS = [
     'engagements',
     'adminpanel',
     'organizations',
+    'support',
 
     # allauth for social login
     'allauth',
@@ -252,6 +253,11 @@ EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD")
 
 SENDGRID_API_KEY = os.getenv("SENDGRID_API_KEY")
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL")
+# Display name for outgoing mail (Resend/SendGrid "from"). Brand casing: AfriVate.
+EMAIL_FROM_NAME = os.getenv("EMAIL_FROM_NAME", "AfriVate")
+# When true, queue OTP mail via Celery (.delay). Requires a running worker (Procfile
+# `worker`). Default false: signup uses a background thread so Render web-only works.
+USE_CELERY_EMAIL = os.getenv("USE_CELERY_EMAIL", "0") == "1"
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 
@@ -288,6 +294,8 @@ REST_FRAMEWORK = {
         'org_representative_register': '10/hour',
         'org_vouch':                   '10/hour',
         'waitlist_join':               '20/hour',
+        'support_feedback':            '20/hour',
+        'support_chat':                '60/hour',
     },
 }
 
@@ -327,7 +335,9 @@ _CORS_ORIGINS_DEFAULT = [
     "http://localhost:3001",  # admin dashboard dev server
     # Removed: afrivate-tech.github.io (no Pages site exists) and the old Railway backend host
     # (replaced by Render). Add any other origin through the CORS_ALLOWED_ORIGINS env var.
-    "https://afrivate.org",
+    "https://afrivate.africa",
+    "https://www.afrivate.africa",
+    "https://afrivate.org",  # legacy until DNS cutover completes
     "https://www.afrivate.org",
     "https://afrivate-volunteer-module-frontend.vercel.app",
     "https://afrivate-volunteer-dev-branch.vercel.app",  # live volunteer site
@@ -342,6 +352,7 @@ CORS_ALLOWED_ORIGINS = list(
 
 CSRF_TRUSTED_ORIGINS = [
         'https://afrivate-backend.onrender.com',
+        'https://afrivate.africa', 'https://www.afrivate.africa',
         'https://afrivate.org', 'https://www.afrivate.org', 'https://afrivate-volunteer-module-frontend.vercel.app', 'https://afrivate-admin-frontend.onrender.com',
         'https://afrivate-backend-0z4m.onrender.com'
 ]

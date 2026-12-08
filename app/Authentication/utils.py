@@ -1,20 +1,54 @@
 import logging
+import threading
+
 import resend
-
-from django.core.mail import send_mail # , EmailMessage
-from django.conf import settings
-
 from celery import shared_task
+from django.conf import settings
 
 resend.api_key = settings.RESEND_API_KEY
 
+logger = logging.getLogger(__name__)
+
+
+def formatted_from_email():
+    """Resend/SendGrid From header: 'AfriVate <addr@domain>'."""
+    raw = (settings.DEFAULT_FROM_EMAIL or "").strip()
+    name = getattr(settings, "EMAIL_FROM_NAME", "AfriVate") or "AfriVate"
+    if not raw:
+        return name
+    if "<" in raw:
+        return raw
+    return f"{name} <{raw}>"
+
+
+def queue_signup_otp_email(email, otp, username="User"):
+    """
+    Send the signup OTP off the request path so registration returns quickly.
+
+    Prefer Celery when USE_CELERY_EMAIL=1 and a worker is deployed. Otherwise use
+    a daemon thread (web-only Render has no Celery worker today).
+    """
+    if getattr(settings, "USE_CELERY_EMAIL", False):
+        send_signup_otp_email.delay(email, otp, username)
+        return
+
+    def _run():
+        try:
+            send_signup_otp_email(email, otp, username)
+        except Exception as exc:  # pragma: no cover - logged for ops
+            logger.error("Background signup OTP send failed for %s: %s", email, exc)
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)
 def send_signup_otp_email(self, email, otp, username="User"):
-    """Send OTP email for new user registration"""
+    """Send OTP email for new user registration."""
+    # Neutral greeting: signup usernames are often auto-generated.
     message = f"""
-    Dear {username},
+    Hello,
 
-    Welcome to Afrivate!
+    Welcome to AfriVate!
 
     Your OTP for email verification is: {otp}
 
@@ -23,71 +57,74 @@ def send_signup_otp_email(self, email, otp, username="User"):
         """
     try:
         params: resend.Emails.SendParams = {
-        "from": settings.DEFAULT_FROM_EMAIL,
-        "to": [email],
-        "subject": "Verify your Afrivate Account",
-        "html": f"<p>{message}</p>",
+            "from": formatted_from_email(),
+            "to": [email],
+            "subject": "Verify your AfriVate account",
+            "html": f"<p>{message}</p>",
         }
 
-        email = resend.Emails.send(params)
-        logging.info(f"Signup OTP sent to {email}")
+        resend.Emails.send(params)
+        logger.info("Signup OTP sent to %s", email)
         return True
-    
+
     except Exception as e:
-        logging.error(f"Failed to send signup OTP to {email}: {e}")
-        raise self.retry(exc=e)  # Celery will retry up to 3 times
+        logger.error("Failed to send signup OTP to %s: %s", email, e)
+        raise self.retry(exc=e)
+
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)
 def sendotp_via_email(self, email, otp, username="User"):
-    """Send OTP to the specified email address""" 
-
+    """Send OTP to the specified email address."""
     message = f"""
-    Dear {username},
+    Hello,
 
-    You requested a password reset. 
+    You requested a password reset.
 
     Your OTP is: {otp}
 
     This otp will expire in 10 minutes.
     If you didn't request this, please ignore this email.
         """
-    
+
     try:
         params: resend.Emails.SendParams = {
-            "from": settings.DEFAULT_FROM_EMAIL,
+            "from": formatted_from_email(),
             "to": [email],
-            "subject": "Password Reset OTP - Afrivate",
+            "subject": "Password Reset OTP - AfriVate",
             "html": f"<p>{message}</p>",
         }
-        response = resend.Emails.send(params)
-        logging.info(f"Password reset OTP sent to {email}")  
+        resend.Emails.send(params)
+        logger.info("Password reset OTP sent to %s", email)
         return True
-    
+
     except Exception as e:
-        logging.error(f"Failed to send password reset OTP to {email}: {e}")
-        raise self.retry(exc=e)  
-    
+        logger.error("Failed to send password reset OTP to %s: %s", email, e)
+        raise self.retry(exc=e)
+
+
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)
 def send_welcome_email(self, email, name="User"):
-    """Send welcome email after email is verified"""
+    """Send welcome email after email is verified."""
+    greeting_name = (name or "").strip()
+    greeting = f"Dear {greeting_name}," if greeting_name and greeting_name.lower() != "user" else "Hello,"
 
     message = f"""
-    Dear {name},
+    {greeting}
 
-    Your email has been verified. Welcome to Afrivate!
+    Your email has been verified. Welcome to AfriVate!
         """
     try:
         params: resend.Emails.SendParams = {
-            "from": settings.DEFAULT_FROM_EMAIL,
+            "from": formatted_from_email(),
             "to": [email],
-            "subject": "Welcome to Afrivate!",
+            "subject": "Welcome to AfriVate!",
             "html": f"<p>{message}</p>",
         }
 
-        response = resend.Emails.send(params)
-        logging.info(f"Welcome email sent to {email}")
+        resend.Emails.send(params)
+        logger.info("Welcome email sent to %s", email)
         return True
-    
+
     except Exception as e:
-        logging.error(f"Failed to send welcome email to {email}: {e}")
-        raise self.retry(exc=e)  
+        logger.error("Failed to send welcome email to %s: %s", email, e)
+        raise self.retry(exc=e)

@@ -30,7 +30,7 @@ from user_database.serializers import (
     SetPasswordSerializer,
 )
 
-from .utils import sendotp_via_email, send_signup_otp_email, send_welcome_email
+from .utils import sendotp_via_email, send_signup_otp_email, send_welcome_email, queue_signup_otp_email
 from .lockout import (
     LOCKOUT_MESSAGE,
     clear_failed_attempts,
@@ -59,8 +59,8 @@ class RegisterView(generics.CreateAPIView):
         serializer.is_valid(raise_exception=True)
 
         try:
-            # Wrap user creation + OTP generation in one transaction so that if the
-            # email send fails the user row is rolled back — no orphaned unverifiable accounts.
+            # Persist user + OTP first. Email goes out after commit so a slow or
+            # failed mail provider does not block or roll back registration.
             with transaction.atomic():
                 user = serializer.save()
 
@@ -70,7 +70,9 @@ class RegisterView(generics.CreateAPIView):
                     user=user,
                     expiry_minutes=10
                 )
-                send_signup_otp_email(user.email, otp, user.username)
+                transaction.on_commit(
+                    lambda e=user.email, code=otp, name=user.username: queue_signup_otp_email(e, code, name)
+                )
 
         except Exception as e:
             logging.error(f"Registration failed: {e}")
@@ -429,7 +431,7 @@ class ResendOtpView(generics.GenericAPIView):
         verification.last_resend_at = timezone.now()
         verification.save()
 
-        send_signup_otp_email(email, otp, user.username)
+        queue_signup_otp_email(email, otp, user.username)
 
         logging.info(f"OTP resent to {email}, resend count: {verification.resend_count}")
 
