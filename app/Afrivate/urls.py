@@ -50,6 +50,7 @@ urlpatterns = [
     path("api/applications/", include("applications.urls")),
     path("api/admin/", include("adminpanel.urls")),  # internal admin dashboard (AdminUser auth only)
     path("api/organizations/", include("organizations.urls")),
+    path("api/support/", include("support.urls")),
 ]
 
 # API documentation and the DRF browsable-API login are public and list every endpoint.

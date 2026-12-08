@@ -396,7 +396,7 @@ class PublicEnablerProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = EnablerProfileExtra
-        fields = ['id', 'name', 'employees', 'role', 'base_details', 'social_links']
+        fields = ['id', 'name', 'employees', 'role', 'industry', 'base_details', 'social_links']
         read_only_fields = fields
 
 
@@ -412,6 +412,7 @@ class OrganizationProfileSerializer(serializers.ModelSerializer):
             'name',
             'employees',
             'role',
+            'industry',
             'base_details',
             'social_links'
         ]
