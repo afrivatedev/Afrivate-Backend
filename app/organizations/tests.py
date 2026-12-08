@@ -591,3 +591,54 @@ class OrganizationRepresentativeRevokeTests(OrganizationsTestBase):
         url = reverse('organization-representative-revoke', args=[self.organization.id, self.representative.id])
         response = self.client.delete(url)
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class OrganizationRepresentativeListScopingTests(OrganizationsTestBase):
+    """P0: Team Members directory must only show the current organisation's
+    representatives — never another org's roster or unrelated users."""
+
+    def setUp(self):
+        super().setUp()
+        self.org_a = Organization.objects.create(
+            name='Org Alpha', organization_type='ngo', country='Nigeria', created_by=self.enabler,
+        )
+        self.org_b = Organization.objects.create(
+            name='Org Beta', organization_type='ngo', country='Nigeria', created_by=self.other_enabler,
+        )
+        self.rep_a = OrganizationRepresentative.objects.create(
+            organization=self.org_a, user=self.pathfinder, full_name='Alpha Rep',
+            role_title='Coordinator', work_email='alpha@org.test', phone_number='+2348000000001',
+            social_media_url='https://linkedin.com/in/alpharep',
+            verification_status=OrganizationRepresentative.VerificationStatus.VERIFIED,
+        )
+        self.rep_b = OrganizationRepresentative.objects.create(
+            organization=self.org_b, user=self.pathfinder, full_name='Beta Student Lookalike',
+            role_title='Student', work_email='harriett.payee@example.com', phone_number='+2348000000002',
+            social_media_url='https://linkedin.com/in/betarep',
+            verification_status=OrganizationRepresentative.VerificationStatus.VERIFIED,
+        )
+
+    def test_owner_lists_only_own_organization_representatives(self):
+        self.client.force_authenticate(user=self.enabler)
+        response = self.client.get(
+            reverse('organization-representative-list-create', args=[self.org_a.id])
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        names = [row['full_name'] for row in response.data]
+        self.assertIn('Alpha Rep', names)
+        self.assertNotIn('Beta Student Lookalike', names)
+        emails = [row.get('work_email') for row in response.data]
+        self.assertNotIn('harriett.payee@example.com', emails)
+
+    def test_non_member_cannot_list_another_organization_directory(self):
+        self.client.force_authenticate(user=self.enabler)
+        response = self.client.get(
+            reverse('organization-representative-list-create', args=[self.org_b.id])
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_unauthenticated_cannot_list_representatives(self):
+        response = self.client.get(
+            reverse('organization-representative-list-create', args=[self.org_a.id])
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
