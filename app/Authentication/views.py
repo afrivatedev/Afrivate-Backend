@@ -30,7 +30,7 @@ from user_database.serializers import (
     SetPasswordSerializer,
 )
 
-from .utils import sendotp_via_email, send_signup_otp_email, send_welcome_email
+from .utils import sendotp_via_email, send_signup_otp_email, send_welcome_email, send_in_background
 from .lockout import (
     LOCKOUT_MESSAGE,
     clear_failed_attempts,
@@ -70,7 +70,7 @@ class RegisterView(generics.CreateAPIView):
                     user=user,
                     expiry_minutes=10
                 )
-                send_signup_otp_email(user.email, otp, user.username)
+                send_in_background(send_signup_otp_email, user.email, otp, user.username)
 
         except Exception as e:
             logging.error(f"Registration failed: {e}")
@@ -157,19 +157,12 @@ class ForgotPasswordView(generics.GenericAPIView):
                 expiry_minutes=10
             )
             
-            email_sent = sendotp_via_email(user.email, otp, user.username)
-            
-            if email_sent:
-                logging.info(f"Password reset OTP sent to {email}")
-                return Response({
-                    "success": True,
-                    "message": "If the email exists, a password reset code has been sent."
-                }, status=status.HTTP_200_OK)
-            else:
-                return Response({
-                    "success": False,
-                    "message": "Failed to send OTP. Please try again."
-                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            send_in_background(sendotp_via_email, user.email, otp, user.username)
+            logging.info("Password reset OTP queued")
+            return Response({
+                "success": True,
+                "message": "If the email exists, a password reset code has been sent."
+            }, status=status.HTTP_200_OK)
             
         except CustomUser.DoesNotExist:
             logging.warning(f"Password reset requested for non-existent email: {email}")
@@ -429,7 +422,7 @@ class ResendOtpView(generics.GenericAPIView):
         verification.last_resend_at = timezone.now()
         verification.save()
 
-        send_signup_otp_email(email, otp, user.username)
+        send_in_background(send_signup_otp_email, email, otp, user.username)
 
         logging.info(f"OTP resent to {email}, resend count: {verification.resend_count}")
 
@@ -458,7 +451,11 @@ class VerifyEmailView(generics.GenericAPIView):
                 verification = serializer.verify()
                 logging.info(f"Email verified successfully for {verification.email}")
                 
-                send_welcome_email(verification.email, verification.waitlist_email.name if hasattr(verification, 'waitlist_email') else "")
+                send_in_background(
+                    send_welcome_email,
+                    verification.email,
+                    verification.waitlist_email.name if hasattr(verification, 'waitlist_email') else "",
+                )
                 
                 return HttpResponseRedirect(f"{settings.FRONTEND_URL}/verify-success")
                 

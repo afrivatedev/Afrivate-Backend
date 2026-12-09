@@ -102,6 +102,7 @@ INSTALLED_APPS = [
     'engagements',
     'adminpanel',
     'organizations',
+    'support',
 
     # allauth for social login
     'allauth',
@@ -288,6 +289,7 @@ REST_FRAMEWORK = {
         'org_representative_register': '10/hour',
         'org_vouch':                   '10/hour',
         'waitlist_join':               '20/hour',
+        'support':                     '30/hour',
     },
 }
 
@@ -329,6 +331,8 @@ _CORS_ORIGINS_DEFAULT = [
     # (replaced by Render). Add any other origin through the CORS_ALLOWED_ORIGINS env var.
     "https://afrivate.org",
     "https://www.afrivate.org",
+    "https://afrivate.africa",
+    "https://www.afrivate.africa",
     "https://afrivate-volunteer-module-frontend.vercel.app",
     "https://afrivate-volunteer-dev-branch.vercel.app",  # live volunteer site
     "https://afrivate-admin-frontend.onrender.com",
@@ -342,7 +346,9 @@ CORS_ALLOWED_ORIGINS = list(
 
 CSRF_TRUSTED_ORIGINS = [
         'https://afrivate-backend.onrender.com',
-        'https://afrivate.org', 'https://www.afrivate.org', 'https://afrivate-volunteer-module-frontend.vercel.app', 'https://afrivate-admin-frontend.onrender.com',
+        'https://afrivate.org', 'https://www.afrivate.org',
+        'https://afrivate.africa', 'https://www.afrivate.africa',
+        'https://afrivate-volunteer-module-frontend.vercel.app', 'https://afrivate-admin-frontend.onrender.com',
         'https://afrivate-backend-0z4m.onrender.com'
 ]
 
