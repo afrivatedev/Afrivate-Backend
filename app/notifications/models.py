@@ -42,5 +42,10 @@ class Notification(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     read_by = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name='read_notifications')
 
+    class Meta:
+        indexes = [
+            models.Index(fields=['recipient', '-created_at'], name='notif_recipient_created_idx'),
+        ]
+
     def __str__(self):
         return self.title

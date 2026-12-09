@@ -63,6 +63,18 @@ class NotificationViewSet(viewsets.ModelViewSet):
         # Unauthenticated path is a fallback; in practice all list views require auth.
         return Notification.objects.filter(recipient__isnull=True).order_by('-created_at')
 
+    def list(self, request, *args, **kwargs):
+        # The newest rows are what the bell and the notifications page show.
+        # Returning the whole history made those screens wait on a large payload.
+        queryset = self.filter_queryset(self.get_queryset())[:30]
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=['get'], url_path='unread-count', permission_classes=[IsAuthenticated])
+    def unread_count(self, request):
+        count = self.get_queryset().filter(current_user_read=False).count()
+        return Response({'count': count})
+
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
     def mark_read(self, request, pk=None):
         notification = self.get_object()
