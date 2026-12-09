@@ -152,6 +152,8 @@ class CorsListTests(SimpleTestCase):
 
     def test_live_sites_are_allowed(self):
         for origin in (
+            'https://afrivate.africa',
+            'https://www.afrivate.africa',
             'https://afrivate.org',
             'https://www.afrivate.org',
             'https://afrivate-volunteer-dev-branch.vercel.app',

@@ -50,6 +50,8 @@ class EnablerProfileExtra(models.Model):
     profile = models.OneToOneField("Profile", on_delete=models.CASCADE, blank=False, null=False, related_name="enabler_extra")
     employees = models.IntegerField(null=True, blank=True)
     role = models.CharField(max_length=50, null=True, blank=True)
+    industry = models.CharField(max_length=100, blank=True, default="")
+    contact_name = models.CharField(max_length=100, blank=True, default="")
 
 class PathfinderProfileExtra(models.Model):
     """model to hold extra fields for the pathfinder profile"""
