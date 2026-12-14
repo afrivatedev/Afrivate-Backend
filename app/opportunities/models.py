@@ -21,10 +21,14 @@ class Opportunity(models.Model):
     link = models.URLField(null=False, blank=False)
     # location = models.CharField(max_length=255, null=True, blank=True)  # e.g Remote, On-site
     posted_at = models.DateTimeField(auto_now_add=True)
+    # Set the first time a role is published. Drafts stay null, so closing a
+    # live role cannot reopen the 12-hour content window.
+    published_at = models.DateTimeField(null=True, blank=True)
     is_open = models.BooleanField(default=True,db_index=True)
     # Optional applicant target set by the enabler; null means no target.
     target_applicants = models.PositiveIntegerField(null=True, blank=True)
     role_skill_tags = models.JSONField(default=list, blank=True, help_text="List of skills developed in this opportunity")
+    custom_questions = models.JSONField(default=list, blank=True, help_text="Screening questions shown on the application form")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='created_opportunities')  # very important for permissions and filtering
 
     class Meta:
@@ -35,9 +39,15 @@ class Opportunity(models.Model):
         return self.title
     
     def can_edit(self):
-        # Allow editing only within 12 hours of posting
-        return timezone.now() < self.posted_at + timedelta(hours=12)
-    
+        # Unpublished drafts stay editable. A published role locks 12 hours after it first went live.
+        if self.published_at is None:
+            return True
+        return timezone.now() < self.published_at + timedelta(hours=12)
+
     def save(self, *args, **kwargs):
-        # Auto-close opportunity if it's too old (optional logic)
+        if self.is_open and self.published_at is None:
+            self.published_at = timezone.now()
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None:
+                kwargs["update_fields"] = set(update_fields) | {"published_at"}
         super().save(*args, **kwargs)

@@ -5,11 +5,14 @@ government issued identifications for both pathfinder and Enabler.
 from .models import *
 from .serializers import *
 
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse 
 
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.filters import SearchFilter
 from rest_framework.generics import ListAPIView
+from rest_framework.pagination import PageNumberPagination
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework.permissions import IsAuthenticated
 from rest_framework import (
@@ -18,7 +21,7 @@ from rest_framework import (
     generics,
 )
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
-from user_database.permissions import IsVerifiedUser
+from user_database.permissions import IsEnablerUser, IsVerifiedUser
 import logging
 
 logger = logging.getLogger(__name__)
@@ -182,6 +185,43 @@ class EnablerViewSet(ListAPIView):
 
         user = self.request.user
         return EnablerProfileExtra.objects.filter(profile=user.profile)
+
+class DirectoryPagination(PageNumberPagination):
+    page_size = 50
+    page_size_query_param = "page_size"
+    max_page_size = 50
+
+
+class PathfinderDirectoryView(ListAPIView):
+    """Verified enablers browse volunteers so recommendations can match open roles.
+
+    Email, phone, street address, and documents are not in this list. Those stay
+    on the single profile, which already requires a verified signed-in user.
+    """
+    serializer_class = PathfinderDirectorySerializer
+    permission_classes = (IsAuthenticated, IsVerifiedUser, IsEnablerUser)
+    authentication_classes = (JWTAuthentication,)
+    pagination_class = DirectoryPagination
+    filter_backends = (SearchFilter,)
+    search_fields = ("first_name", "last_name", "title", "about", "pathfinder_skills__name")
+    throttle_scope = "profile_directory"
+
+    def get_queryset(self):
+        has_profile = (
+            Q(first_name__gt="")
+            | Q(last_name__gt="")
+            | Q(title__gt="")
+            | Q(about__gt="")
+        )
+        return (
+            PathfinderProfileExtra.objects
+            .select_related("profile", "profile__user")
+            .prefetch_related("pathfinder_skills", "pathfinder_education")
+            .filter(has_profile, profile__user__role="pathfinder", profile__user__is_active=True)
+            .distinct()
+            .order_by("id")
+        )
+
 
 class PublicPathfinderProfileView(generics.RetrieveAPIView):
     """allows any authenticated user to view an Pathfinders's public profile.

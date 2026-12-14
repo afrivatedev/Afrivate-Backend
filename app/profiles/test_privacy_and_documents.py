@@ -1,8 +1,9 @@
 """
 Privacy tests for profiles and documents.
 
-1. Only verified users can see a profile at all. Verified users see contact email and phone,
-   never the street address and never documents. Unverified users are refused.
+1. Only verified users can see a profile at all. A volunteer profile never includes
+   email, phone, or street address. An organisation profile includes the contact
+   the organisation published. Unverified users are refused.
 2. Owners must still see their own details (regression).
 3. Documents (ID files, credentials, CVs) are private: uploads are stored as
    'authenticated' and the links we hand out expire.
@@ -86,12 +87,16 @@ class PublicProfilePrivacyTests(TestCase):
         self.client.force_authenticate(user=viewer)
         return self.client.get(f'/api/profile/pathfinderprofile/user/{self.owner.id}/')
 
-    def test_verified_user_sees_pathfinder_contact_email_and_phone(self):
+    def test_verified_user_does_not_see_volunteer_email_or_phone(self):
         response = self._public_pathfinder(self.viewer)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['base_details']['contact_email'], SECRET_EMAIL)
-        self.assertEqual(response.data['base_details']['phone_number'], SECRET_PHONE)
-        self.assertEqual(response.data['gmail'], SECRET_GMAIL)
+        self.assertNotIn('contact_email', response.data['base_details'])
+        self.assertNotIn('phone_number', response.data['base_details'])
+        self.assertNotIn('gmail', response.data)
+        body = response.content.decode()
+        self.assertNotIn(SECRET_EMAIL, body)
+        self.assertNotIn(SECRET_PHONE, body)
+        self.assertNotIn(SECRET_GMAIL, body)
 
     def test_verified_user_never_sees_street_address(self):
         response = self._public_pathfinder(self.viewer)

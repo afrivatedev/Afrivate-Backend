@@ -61,7 +61,11 @@ class OpportunityView(ListCreateAPIView):
         return [IsEnablerOrReadOnly()]
     
 
-    queryset = Opportunity.objects.select_related('created_by').order_by('-posted_at')
+    queryset = (
+        Opportunity.objects.select_related('created_by')
+        .prefetch_related('created_by__organizations_created')
+        .order_by('-posted_at')
+    )
     serializer_class = OpportunitySerializer 
     pagination_class = StandardResultsPagination
     permission_classes = [IsOwnerOrReadOnly, IsEnablerOrReadOnly] # Only enablers can create
@@ -82,7 +86,11 @@ class EnablerOpportunityListView(ListAPIView):
 
     def get_queryset(self):
         # Only show opportunities created by the logged-in user
-        return Opportunity.objects.filter(created_by=self.request.user).select_related('created_by')
+        return (
+            Opportunity.objects.filter(created_by=self.request.user)
+            .select_related('created_by')
+            .prefetch_related('created_by__organizations_created')
+        )
     
 # For the Pathfinder (The "Job Seeker" side)    
 class OpportunityDetailView(RetrieveUpdateDestroyAPIView):
@@ -90,7 +98,7 @@ class OpportunityDetailView(RetrieveUpdateDestroyAPIView):
     Handles GET (Retrieve), PUT/PATCH (Update), and DELETE for a single opportunity.
     Enforces the IsOwnerOrReadOnly permission.
     """
-    queryset = Opportunity.objects.all()
+    queryset = Opportunity.objects.select_related('created_by').prefetch_related('created_by__organizations_created')
     serializer_class = OpportunitySerializer
 
     def get_permissions(self):

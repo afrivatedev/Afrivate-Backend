@@ -290,6 +290,7 @@ REST_FRAMEWORK = {
         'org_vouch':                   '10/hour',
         'waitlist_join':               '20/hour',
         'support':                     '30/hour',
+        'profile_directory':           '60/hour',
     },
 }
 

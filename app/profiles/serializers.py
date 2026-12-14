@@ -213,6 +213,25 @@ class PathfinderProfileSerializer(BaseProfileSerializer):
         exclude = ("profile",)
         read_only_fields = ("id",)
 
+    def validate_personal_goal(self, value):
+        if value in (None, ""):
+            return None
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("A personal goal must include a title and a target.")
+        title = str(value.get("title") or "").strip()
+        period = str(value.get("period") or "Continuous tracking").strip()
+        try:
+            target = int(value.get("target"))
+        except (TypeError, ValueError):
+            raise serializers.ValidationError("The goal target must be a whole number.")
+        if not title or len(title) > 200:
+            raise serializers.ValidationError("The goal title is required and must be 200 characters or fewer.")
+        if len(period) > 200:
+            raise serializers.ValidationError("The goal period must be 200 characters or fewer.")
+        if target < 1 or target > 10000:
+            raise serializers.ValidationError("The goal target must be between 1 and 10000.")
+        return {"title": title, "period": period, "target": target}
+
     def validate(self, attrs):
         user = self.context["request"].user
         if user.role != "pathfinder":
@@ -360,10 +379,41 @@ class ApplicantProfileSerializer(serializers.ModelSerializer):
             'skills', 'educations', 'certifications'
         ]
 
+class DirectoryProfileSerializer(serializers.ModelSerializer):
+    """Location only. A volunteer list must not include email, phone, or street address."""
+    class Meta:
+        model = Profile
+        fields = ("profile_pic", "state", "country")
+        read_only_fields = fields
+
+
+class PathfinderDirectorySerializer(serializers.ModelSerializer):
+    """Public volunteer card for a verified enabler. No email, phone, or street address."""
+    user_id = serializers.IntegerField(source="profile.user_id", read_only=True)
+    base_details = DirectoryProfileSerializer(source="profile", read_only=True)
+    skills = SkillSerializer(source="pathfinder_skills", many=True, read_only=True)
+    educations = EducationSerializer(source="pathfinder_education", many=True, read_only=True)
+
+    class Meta:
+        model = PathfinderProfileExtra
+        fields = [
+            "user_id", "first_name", "last_name", "title",
+            "about", "work_experience", "languages",
+            "base_details", "skills", "educations",
+        ]
+        read_only_fields = fields
+
+
+class PublicVolunteerBaseSerializer(serializers.ModelSerializer):
+    """Volunteer card another person may see. No email, phone, street address, or documents."""
+    class Meta:
+        model = Profile
+        fields = ("id", "profile_pic", "bio", "state", "country", "website")
+        read_only_fields = fields
+
+
 class PublicProfileSerializer(serializers.ModelSerializer):
-    """Base-profile fields a verified user may see about someone else.
-    Contact email and phone are included (the views require a verified user).
-    The street address and all documents stay private."""
+    """Organisation card a verified user may see, including the contact the organisation published."""
     class Meta:
         model = Profile
         fields = ("id", "profile_pic", "bio", "state", "country", "website", "contact_email", "phone_number")
@@ -371,9 +421,8 @@ class PublicProfileSerializer(serializers.ModelSerializer):
 
 
 class PublicPathfinderProfileSerializer(serializers.ModelSerializer):
-    """What a verified user may see of a pathfinder: profile and contact email/phone.
-    No street address, no documents."""
-    base_details = PublicProfileSerializer(source="profile", read_only=True)
+    """What a verified user may see of a volunteer. No email, phone, street address, or documents."""
+    base_details = PublicVolunteerBaseSerializer(source="profile", read_only=True)
     skills = SkillSerializer(source="pathfinder_skills", many=True, read_only=True)
     educations = EducationSerializer(source="pathfinder_education", many=True, read_only=True)
     certifications = CertificationSerializer(source="pathfinder_certifications", many=True, read_only=True)
@@ -383,7 +432,7 @@ class PublicPathfinderProfileSerializer(serializers.ModelSerializer):
         model = PathfinderProfileExtra
         fields = [
             'id', 'first_name', 'last_name', 'other_name', 'title',
-            'about', 'work_experience', 'languages', 'gmail',
+            'about', 'work_experience', 'languages',
             'base_details', 'social_links', 'skills', 'educations', 'certifications',
         ]
         read_only_fields = fields

@@ -38,8 +38,10 @@ class OpportunityEditWindowTests(TestCase):
         self.url = reverse('opportunity-detail', kwargs={'pk': self.opportunity.pk})
 
     def _age_opportunity(self, hours):
+        when = timezone.now() - timedelta(hours=hours)
         Opportunity.objects.filter(pk=self.opportunity.pk).update(
-            posted_at=timezone.now() - timedelta(hours=hours)
+            posted_at=when,
+            published_at=when,
         )
         self.opportunity.refresh_from_db()
 
@@ -106,6 +108,33 @@ class OpportunityEditWindowTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.opportunity.refresh_from_db()
         self.assertEqual(self.opportunity.description, 'Help us grow.')
+
+    def test_closing_then_editing_stays_locked_after_window(self):
+        self._age_opportunity(hours=13)
+        close = self.client.patch(self.url, {'is_open': False}, format='json')
+        self.assertEqual(close.status_code, 200)
+        edit = self.client.patch(self.url, {'description': 'Edited after closing'}, format='json')
+        self.assertEqual(edit.status_code, 400)
+        self.opportunity.refresh_from_db()
+        self.assertEqual(self.opportunity.description, 'Help us grow.')
+
+    def test_unpublished_draft_stays_editable_after_12_hours(self):
+        draft = Opportunity.objects.create(
+            title='Draft role',
+            opportunity_type='volunteering',
+            description='Still a draft.',
+            link='https://example.org/draft',
+            created_by=self.enabler,
+            is_open=False,
+        )
+        when = timezone.now() - timedelta(hours=13)
+        Opportunity.objects.filter(pk=draft.pk).update(posted_at=when, published_at=None)
+        url = reverse('opportunity-detail', kwargs={'pk': draft.pk})
+        response = self.client.patch(url, {'description': 'Draft updated later.'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        draft.refresh_from_db()
+        self.assertEqual(draft.description, 'Draft updated later.')
+        self.assertIsNone(draft.published_at)
 
 
 @override_settings(CACHES=TEST_CACHES)

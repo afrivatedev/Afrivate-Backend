@@ -6,6 +6,7 @@ from .models import Opportunity
 class OpportunitySerializer(serializers.ModelSerializer):
     created_by_name = serializers.SerializerMethodField()
     applications_count = serializers.SerializerMethodField()
+    organization_tier = serializers.SerializerMethodField()
 
     def get_created_by_name(self, obj):
         try:
@@ -16,13 +17,26 @@ class OpportunitySerializer(serializers.ModelSerializer):
     def get_applications_count(self, obj):
         return obj.applicants.count()
 
+    def get_organization_tier(self, obj):
+        """Active organization tier for the person who posted the role. Empty when none is active."""
+        try:
+            organizations = obj.created_by.organizations_created.all()
+        except Exception:
+            return ""
+        labels = {"tier_1": "Tier 1", "tier_2": "Tier 2", "tier_3": "Tier 3"}
+        for organization in organizations:
+            if organization.tier_status == "active":
+                return labels.get(organization.tier, "")
+        return ""
+
 
     class Meta:
         model = Opportunity
         fields = [
             'id', 'title', 'opportunity_type', 'description',
             'link', 'posted_at', 'is_open', 'created_by_name', 'created_by',
-            'target_applicants', 'applications_count',
+            'target_applicants', 'applications_count', 'custom_questions',
+            'organization_tier',
         ]
         
         read_only_fields = ['created_by', 'posted_at']
@@ -35,6 +49,24 @@ class OpportunitySerializer(serializers.ModelSerializer):
                 message="An opportunity with this title and link already exists.",
             )
         ]
+
+    def validate_custom_questions(self, value):
+        if not value:
+            return []
+        if not isinstance(value, list):
+            raise serializers.ValidationError("Questions must be a list.")
+        if len(value) > 5:
+            raise serializers.ValidationError("Ask no more than 5 questions.")
+        cleaned = []
+        for item in value:
+            text = item.get("question") if isinstance(item, dict) else item
+            text = str(text or "").strip()
+            if not text:
+                continue
+            if len(text) > 300:
+                raise serializers.ValidationError("Each question must be 300 characters or fewer.")
+            cleaned.append(text)
+        return cleaned
 
     def validate_link(self, value):
         # Enforce HTTPS — plain HTTP links would expose applicants to MITM redirects.
@@ -49,11 +81,13 @@ class OpportunitySerializer(serializers.ModelSerializer):
         # lifecycle management, and DELETE already closes posts with applicants
         # regardless of how old they are.
         if self.instance and not self.instance.can_edit():
+            # published_at stays set after the first time a role goes live, so
+            # closing it and editing later cannot bypass the 12-hour lock.
             changed_content_fields = [
                 field for field, value in data.items()
-                if field != 'is_open' and getattr(self.instance, field) != value
+                if field not in ('is_open', 'published_at') and getattr(self.instance, field) != value
             ]
-            if changed_content_fields:
+            if changed_content_fields and self.instance.published_at:
                 raise serializers.ValidationError(
                     "The edit window for this opportunity has closed (12h limit)."
                 )
