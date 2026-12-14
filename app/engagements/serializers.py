@@ -55,21 +55,48 @@ class EngagementRecordSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({field: message for field in changed})
         return attrs
 
+def _public_person_name(user):
+    """Prefer a profile name. A missing attestor or profile must not break verification."""
+    if user is None:
+        return ""
+    try:
+        extra = user.profile.pathfinder_extra
+        name = " ".join(part for part in (extra.first_name, extra.last_name) if part).strip()
+        if name:
+            return name
+    except Exception:
+        pass
+    try:
+        org_name = user.profile.enabler_extra.name
+        if org_name:
+            return org_name
+    except Exception:
+        pass
+    return user.username or ""
+
+
 class PublicCertificateSerializer(serializers.ModelSerializer):
     """
     Used for the unauthenticated verification page.
     Only exposes safe fields.
     """
-    volunteer_name = serializers.CharField(source='engagement_record.volunteer.username')
-    # Can change to full name if using PathfinderProfileExtra
-    organization_name = serializers.CharField(source='engagement_record.organization.username')
-    # Can change to name from EnablerProfileExtra
+    volunteer_name = serializers.SerializerMethodField()
+    organization_name = serializers.SerializerMethodField()
     role_title = serializers.CharField(source='engagement_record.role_title')
     start_date = serializers.DateField(source='engagement_record.start_date')
     end_date = serializers.DateField(source='engagement_record.end_date')
     total_hours = serializers.DecimalField(source='engagement_record.total_hours', max_digits=8, decimal_places=2)
-    attested_by_name = serializers.CharField(source='engagement_record.attested_by_user.username')
+    attested_by_name = serializers.SerializerMethodField()
     attested_at = serializers.DateTimeField(source='engagement_record.attested_at')
+
+    def get_volunteer_name(self, obj):
+        return _public_person_name(obj.engagement_record.volunteer)
+
+    def get_organization_name(self, obj):
+        return _public_person_name(obj.engagement_record.organization)
+
+    def get_attested_by_name(self, obj):
+        return _public_person_name(obj.engagement_record.attested_by_user)
 
     class Meta:
         model = Certificate

@@ -166,12 +166,23 @@ class TaskEntryViewSet(viewsets.ModelViewSet):
         self._ensure_unlocked(instance.engagement_record)
         instance.delete()
 
+def _public_certificates():
+    return Certificate.objects.filter(revoked=False).select_related(
+        "engagement_record__volunteer__profile__pathfinder_extra",
+        "engagement_record__volunteer__profile__enabler_extra",
+        "engagement_record__organization__profile__enabler_extra",
+        "engagement_record__organization__profile__pathfinder_extra",
+        "engagement_record__attested_by_user__profile__enabler_extra",
+        "engagement_record__attested_by_user__profile__pathfinder_extra",
+    )
+
+
 class PublicCertificateVerificationView(generics.RetrieveAPIView):
     """
     Publicly accessible endpoint to retrieve certificate details for verification.
     No authentication required.
     """
-    queryset = Certificate.objects.filter(revoked=False)
+    queryset = _public_certificates()
     serializer_class = PublicCertificateSerializer
     permission_classes = [AllowAny]
     lookup_field = 'id'
@@ -180,7 +191,7 @@ class DownloadCertificatePDFView(generics.RetrieveAPIView):
     """
     Endpoint to download the generated PDF.
     """
-    queryset = Certificate.objects.filter(revoked=False)
+    queryset = _public_certificates()
     permission_classes = [AllowAny]
     lookup_field = 'id'
     
