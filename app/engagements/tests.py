@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
@@ -37,6 +39,12 @@ class EngagementTests(TestCase):
             status='pending'
         )
         self.client = APIClient()
+        storage = patch(
+            "cloudinary_storage.storage.RawMediaCloudinaryStorage.save",
+            side_effect=OSError("storage unavailable in tests"),
+        )
+        storage.start()
+        self.addCleanup(storage.stop)
 
     def test_engagement_record_auto_creation(self):
         # Change status to accepted
@@ -100,3 +108,42 @@ class EngagementTests(TestCase):
         self.assertEqual(response.status_code, 200)
         
         self.assertTrue(Certificate.objects.filter(engagement_record=record).exists())
+
+    def test_public_certificate_uses_profile_names_and_survives_missing_attestor(self):
+        volunteer_extra = self.pathfinder.profile.pathfinder_extra
+        volunteer_extra.first_name = "Ada"
+        volunteer_extra.last_name = "Lovelace"
+        volunteer_extra.gmail = "private@example.com"
+        volunteer_extra.save()
+        self.pathfinder.profile.phone_number = "08000000000"
+        self.pathfinder.profile.address = "1 Private Street"
+        self.pathfinder.profile.save()
+
+        org_extra = self.enabler.profile.enabler_extra
+        org_extra.name = "Ada Org"
+        org_extra.save()
+
+        record = EngagementRecord.objects.create(
+            volunteer=self.pathfinder,
+            organization=self.enabler,
+            opportunity=self.opportunity,
+            role_title=self.opportunity.title,
+            status="attested",
+            attested_by_user=None,
+        )
+        cert = Certificate.objects.create(engagement_record=record)
+
+        response = self.client.get(f"/api/engagements/verify/{cert.id}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["volunteer_name"], "Ada Lovelace")
+        self.assertEqual(response.data["organization_name"], "Ada Org")
+        self.assertEqual(response.data["attested_by_name"], "")
+        self.assertNotIn("gmail", response.data)
+        self.assertNotIn("phone_number", response.data)
+        self.assertNotIn("address", response.data)
+        self.assertNotIn("private@example.com", str(response.data))
+
+        pdf = self.client.get(f"/api/engagements/verify/{cert.id}/pdf/")
+        self.assertEqual(pdf.status_code, 200)
+        self.assertIn("application/pdf", pdf["Content-Type"])
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
