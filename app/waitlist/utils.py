@@ -65,7 +65,7 @@ def send_waitlist_verification_email(request, token, email):
             </div>
             
             <div style="text-align: center; margin-top: 20px; color: #999; font-size: 12px;">
-                <p>&copy; 2026 Afrivate Tech. All rights reserved.</p>
+                <p>&copy; 2026 AfriVate. All rights reserved.</p>
             </div>
         </body>
         </html>
@@ -74,7 +74,7 @@ def send_waitlist_verification_email(request, token, email):
     subject='Welcome  - Afrivate Waitlist'
     try:
         message = Mail(
-        from_email=Email(settings.DEFAULT_FROM_EMAIL, 'Afrivate Tech'),
+        from_email=Email(settings.DEFAULT_FROM_EMAIL, 'AfriVate'),
         to_emails=To(email),
         subject=subject,
         html_content=html_content)
@@ -126,7 +126,7 @@ def send_welcome_email(email, name):
                 <p>We’ll be in touch soon. Welcome to the journey!</p>
                 <p>— The Afrivate Team</p>
             <div style="text-align: center; margin-top: 20px; color: #999; font-size: 12px;">
-                <p>&copy; 2026 Afrivate Tech. All rights reserved.</p>
+                <p>&copy; 2026 AfriVate. All rights reserved.</p>
             </div>
         </body>
 
@@ -135,7 +135,7 @@ def send_welcome_email(email, name):
 
     try:
         message = Mail(
-        from_email=Email(settings.DEFAULT_FROM_EMAIL, 'Afrivate Tech'),
+        from_email=Email(settings.DEFAULT_FROM_EMAIL, 'AfriVate'),
         to_emails=To(email),
         subject=subject,
         html_content=html_content)

@@ -1,6 +1,7 @@
 from rest_framework import serializers, status
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
+from .age import parse_adult_date_of_birth
 from .models import CustomUser, EmailVerification
 
 from django.contrib.auth import authenticate
@@ -17,14 +18,21 @@ import logging
 # Create your serializers here.
 class CustomUserRegistrationSerializer(serializers.ModelSerializer):
     password2 = serializers.CharField(write_only=True)
+    date_of_birth = serializers.DateField(write_only=True)
 
     class Meta:
         model = CustomUser
-        fields = ['id', 'username', 'email', 'password', 'role', 'password2']
+        fields = ['id', 'username', 'email', 'password', 'role', 'password2', 'date_of_birth']
 
         extra_kwargs = {
             'password': {'write_only': True}
         }
+
+    def validate_date_of_birth(self, value):
+        born, error = parse_adult_date_of_birth(value)
+        if error:
+            raise serializers.ValidationError(error)
+        return born
 
     def validate(self, attrs):  # double password validation, determine to keep or not
         if attrs['password'] != attrs['password2']:

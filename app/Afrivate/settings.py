@@ -290,14 +290,18 @@ REST_FRAMEWORK = {
         'org_vouch':                   '10/hour',
         'waitlist_join':               '20/hour',
         'support':                     '30/hour',
+        'profile_directory':           '60/hour',
     },
 }
 
 # Rate limits use the client IP. Behind Render's proxy the X-Forwarded-For header
 # can be forged unless DRF knows how many trusted proxies sit in front of the app.
-# Set NUM_PROXIES on Render once the real count is confirmed (see SECURITY.md).
-# Left unset, DRF keeps its old behaviour (first address in the header).
+# Render's edge is one trusted proxy. Default to 1 on Render so a forged
+# X-Forwarded-For cannot pick a fresh address and skip the login limit.
+# Override with NUM_PROXIES if a second proxy is added in front.
 _num_proxies = os.getenv("NUM_PROXIES", "").strip()
+if not _num_proxies and os.environ.get("RENDER") == "true":
+    _num_proxies = "1"
 if _num_proxies:
     REST_FRAMEWORK['NUM_PROXIES'] = int(_num_proxies)
 
@@ -329,8 +333,8 @@ _CORS_ORIGINS_DEFAULT = [
     "http://localhost:3001",  # admin dashboard dev server
     # Removed: afrivate-tech.github.io (no Pages site exists) and the old Railway backend host
     # (replaced by Render). Add any other origin through the CORS_ALLOWED_ORIGINS env var.
-    "https://afrivate.org",
-    "https://www.afrivate.org",
+    # afrivate.org expired on 3 Dec 2026. It stays out of CORS so a new owner of that
+    # name cannot call this API from a browser. Add it back only if AfriVate registers it again.
     "https://afrivate.africa",
     "https://www.afrivate.africa",
     "https://afrivate-volunteer-module-frontend.vercel.app",
@@ -346,7 +350,6 @@ CORS_ALLOWED_ORIGINS = list(
 
 CSRF_TRUSTED_ORIGINS = [
         'https://afrivate-backend.onrender.com',
-        'https://afrivate.org', 'https://www.afrivate.org',
         'https://afrivate.africa', 'https://www.afrivate.africa',
         'https://afrivate-volunteer-module-frontend.vercel.app', 'https://afrivate-admin-frontend.onrender.com',
         'https://afrivate-backend-0z4m.onrender.com'

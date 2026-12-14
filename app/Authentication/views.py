@@ -6,7 +6,9 @@ from django.utils.http import urlsafe_base64_decode
 from django.http import HttpResponse, HttpResponseRedirect
 from django.contrib.auth.tokens import default_token_generator
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
+from django.db.models import ProtectedError
 
 from rest_framework import generics, status
 from rest_framework.views import APIView
@@ -16,6 +18,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from user_database.age import parse_adult_date_of_birth
 from user_database.models import CustomUser, EmailVerification
 from user_database.serializers import (
     CustomUserRegistrationSerializer,
@@ -309,9 +312,68 @@ class DeleteUserView(generics.DestroyAPIView):
     def delete(self, request, *args, **kwargs):
         user = request.user
         logging.info(f"User deletion requested for user {user.id}")
-        user.delete()
+        try:
+            user.delete()
+        except ProtectedError:
+            return Response(
+                {"message": "This account still owns an organization. Remove that organization before deleting the account."},
+                status=status.HTTP_409_CONFLICT,
+            )
         logging.info(f"User deleted successfully: {user.id}")
-        return Response({"message": "User account deleted successfully"}, status=status.HTTP_200_OK)   
+        return Response({"message": "User account deleted successfully"}, status=status.HTTP_200_OK)
+
+
+class ExportDataView(APIView):
+    """A copy of the signed-in person's account data. No passwords, tokens, or file contents."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        try:
+            profile = user.profile
+        except ObjectDoesNotExist:
+            profile = None
+        profile_data = None
+        if profile is not None:
+            profile_data = {
+                "bio": profile.bio,
+                "contact_email": profile.contact_email,
+                "phone_number": profile.phone_number,
+                "address": profile.address,
+                "state": profile.state,
+                "country": profile.country,
+                "website": profile.website,
+            }
+        applications = [
+            {
+                "id": row.id,
+                "opportunity": row.opportunity.title if row.opportunity_id else None,
+                "status": row.status,
+                "applied_at": row.applied_at.isoformat() if row.applied_at else None,
+                "resume_attached": bool(row.resume),
+            }
+            for row in user.applications.select_related("opportunity").order_by("-applied_at")[:500]
+        ]
+        saved = [
+            {"opportunity": row.opportunity.title, "saved_at": row.created_at.isoformat()}
+            for row in user.bookmark_set.select_related("opportunity").order_by("-created_at")[:500]
+        ]
+        return Response({
+            "account": {
+                "id": user.id,
+                "email": user.email,
+                "username": user.username,
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "role": user.role,
+                "date_of_birth": user.date_of_birth.isoformat() if user.date_of_birth else None,
+                "date_joined": user.date_joined.isoformat() if user.date_joined else None,
+            },
+            "profile": profile_data,
+            "applications": applications,
+            "saved_opportunities": saved,
+        })   
 
 # otp verify view
 class OtpVerifyView(generics.GenericAPIView):
@@ -539,6 +601,9 @@ class GoogleLoginView(generics.GenericAPIView):
             logging.info(f"Existing user logged in via Google: user id {user.id}")
 
         except User.DoesNotExist:
+            born, age_error = parse_adult_date_of_birth(request.data.get("date_of_birth"))
+            if age_error:
+                return Response({"date_of_birth": age_error}, status=status.HTTP_400_BAD_REQUEST)
             username = user_data['username']
 
             # Google usernames (email prefix) can collide; suffix with an incrementing
@@ -555,6 +620,7 @@ class GoogleLoginView(generics.GenericAPIView):
                 first_name=user_data['first_name'],
                 last_name=user_data['last_name'],
                 role=role,
+                date_of_birth=born,
                 is_email_verified=True,  # Google vouches for the email — no OTP needed
                 auth_provider='google',
             )

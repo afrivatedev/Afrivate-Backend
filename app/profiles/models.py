@@ -65,6 +65,8 @@ class PathfinderProfileExtra(models.Model):
     work_experience = models.TextField(blank=True)
     languages = models.CharField(max_length=200, help_text="English, French, Yoruba", null=True, blank=True)  
     gmail = models.EmailField(max_length=256, null=True, blank=True)
+    # Private to the volunteer. Not included on the public directory.
+    personal_goal = models.JSONField(null=True, blank=True)
     
 
 class SocialLink(models.Model):

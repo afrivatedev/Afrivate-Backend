@@ -21,6 +21,7 @@ User = get_user_model()
 SEED_LINK_PREFIX = "https://afrivate.africa/seed/opportunities/"
 DEFAULT_ENABLER_EMAIL = "seed.enabler@afrivate.africa"
 DEFAULT_ENABLER_USERNAME = "seed_enabler_org"
+SEED_DISPLAY_NAME = "AfriVate Seed Organization"
 
 SEED_OPPORTUNITIES = [
     {
@@ -125,6 +126,7 @@ class Command(BaseCommand):
             email=options["enabler_email"],
             password=options["password"],
         )
+        self._ensure_display_name(enabler)
 
         created = 0
         skipped = 0
@@ -180,8 +182,23 @@ class Command(BaseCommand):
         )
         self.stdout.write(
             self.style.WARNING(
-                f"Created seed enabler {email} / {password} "
-                "(change this password if the account will stay)."
+                f"Created seed enabler {email}. Change the password if the account will stay."
             )
         )
         return user
+
+    def _ensure_display_name(self, user):
+        """Listings show the profile name. Replace the raw seed username when that is all we have."""
+        from organizations.models import Organization
+        from profiles.models import EnablerProfileExtra, Profile
+
+        profile, _ = Profile.objects.get_or_create(user=user)
+        extra, _ = EnablerProfileExtra.objects.get_or_create(
+            profile=profile, defaults={"name": SEED_DISPLAY_NAME}
+        )
+        if extra.name in ("", user.username, DEFAULT_ENABLER_USERNAME):
+            extra.name = SEED_DISPLAY_NAME
+            extra.save(update_fields=["name"])
+        Organization.objects.filter(
+            created_by=user, name__in=["", user.username, DEFAULT_ENABLER_USERNAME]
+        ).update(name=SEED_DISPLAY_NAME)

@@ -6,7 +6,7 @@ Last updated: 26 November 2026
 
 Do not open a public GitHub issue for a security problem.
 
-Email: **[security contact email, to be filled in]**
+Email: **support@afrivate.africa**
 
 Include:
 - The endpoint or file affected
@@ -19,6 +19,7 @@ Only share real account data in a report if it is your own test account.
 
 **Login and tokens**
 - Login uses JWT (djangorestframework-simplejwt).
+- The volunteer site keeps tokens in browser storage. A cookie set by the Render host would be a third-party cookie on the Vercel site, and browsers drop those. Switch to HttpOnly cookies when the site and the API both sit on afrivate.africa.
 - Access tokens last 1 hour. Refresh tokens last 6 hours.
 - Refresh tokens rotate on every use, and the old one is blacklisted.
 - Logout blacklists the refresh token.

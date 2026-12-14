@@ -105,7 +105,7 @@ class NotificationCreateTests(TestCase):
 
     def test_safe_links_are_accepted(self):
         self.client.force_authenticate(user=self.enabler)
-        for good in ['/profile', 'https://afrivate.org/x']:
+        for good in ['/profile', 'https://afrivate.africa/about']:
             response = self.client.post('/api/notify/notifications/', {
                 'title': 'Hi', 'message': 'Hi', 'recipient': self.pathfinder.id, 'link': good,
             }, format='json')
