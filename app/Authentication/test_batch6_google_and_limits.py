@@ -43,9 +43,12 @@ class GoogleLoginTests(TestCase):
         self.client = APIClient()
         self.url = reverse('accounts:google-pathfinder')
 
-    def _login(self, info):
+    def _login(self, info, date_of_birth='2000-01-15'):
+        payload = {'token': 'fake-google-token'}
+        if date_of_birth is not None:
+            payload['date_of_birth'] = date_of_birth
         with mock.patch('user_database.serializers.id_token.verify_oauth2_token', return_value=info):
-            return self.client.post(self.url, {'token': 'fake-google-token'}, format='json')
+            return self.client.post(self.url, payload, format='json')
 
     def test_unverified_google_email_is_refused(self):
         r = self._login(google_info(verified=False))
@@ -56,6 +59,16 @@ class GoogleLoginTests(TestCase):
         info = google_info()
         del info['email_verified']
         self.assertEqual(self._login(info).status_code, 400)
+
+    def test_new_user_without_a_birthday_is_refused(self):
+        r = self._login(google_info(), date_of_birth=None)
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(CustomUser.objects.filter(email='newbie@example.com').exists())
+
+    def test_underage_new_user_is_refused(self):
+        r = self._login(google_info(), date_of_birth='2016-04-01')
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(CustomUser.objects.filter(email='newbie@example.com').exists())
 
     def test_verified_new_user_is_created(self):
         r = self._login(google_info())
@@ -149,13 +162,13 @@ class CorsListTests(SimpleTestCase):
         self.assertNotIn(
             'https://afrivate-backend-production.up.railway.app', settings.CORS_ALLOWED_ORIGINS
         )
+        self.assertNotIn('https://afrivate.org', settings.CORS_ALLOWED_ORIGINS)
+        self.assertNotIn('https://www.afrivate.org', settings.CORS_ALLOWED_ORIGINS)
 
     def test_live_sites_are_allowed(self):
         for origin in (
             'https://afrivate.africa',
             'https://www.afrivate.africa',
-            'https://afrivate.org',
-            'https://www.afrivate.org',
             'https://afrivate-volunteer-dev-branch.vercel.app',
             'https://afrivate-admin-frontend.onrender.com',
         ):

@@ -24,6 +24,7 @@ from drf_yasg import openapi
 from rest_framework import permissions
 
 import Authentication.views
+from .health import health
 
 schema_view = get_schema_view(
     openapi.Info(
@@ -40,6 +41,7 @@ urlpatterns = [
 
     # app's urls 
     path("", Authentication.views.index,),  # Added to serve index view
+    path('api/health/', health, name='health'),
     path('api/auth/', include('Authentication.urls')),
     path("api/waitlist/", include("waitlist.urls")),
     path("api/profile/", include("profiles.urls")),
