@@ -5,6 +5,7 @@ shown on a certificate after the organisation has confirmed them.
 """
 from datetime import date
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -34,6 +35,12 @@ class HoursLockingTests(TestCase):
             title='Test Opp', link='https://example.com/test',
             created_by=self.org, role_skill_tags=['Leadership'],
         )
+        storage = patch(
+            "cloudinary_storage.storage.RawMediaCloudinaryStorage.save",
+            side_effect=OSError("storage unavailable in tests"),
+        )
+        storage.start()
+        self.addCleanup(storage.stop)
         self.record = EngagementRecord.objects.create(
             volunteer=self.volunteer, organization=self.org,
             opportunity=self.opportunity, role_title='Test Opp',

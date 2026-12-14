@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import viewsets, status, generics
 from rest_framework.decorators import action
@@ -7,6 +8,7 @@ from rest_framework.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 import uuid
 
+from .certificate_pdf import store_certificate_pdf
 from .models import EngagementRecord, TaskEntry, Certificate
 from .serializers import (
     EngagementRecordSerializer,
@@ -103,14 +105,13 @@ class EngagementRecordViewSet(viewsets.ModelViewSet):
         if hasattr(engagement, 'certificate'):
             return Response({'error': 'Certificate already exists.'}, status=status.HTTP_400_BAD_REQUEST)
             
-        # Basic certificate creation for now. PDF generation can be done async or here.
         cert = Certificate.objects.create(
             engagement_record=engagement
         )
-        # Construct verification URL
         frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:3000')
         cert.verification_page_url = f"{frontend_url}/verify/{cert.id}"
         cert.save()
+        store_certificate_pdf(cert)
         
         return Response(CertificateSerializer(cert).data)
 
@@ -197,10 +198,14 @@ class DownloadCertificatePDFView(generics.RetrieveAPIView):
     
     def get(self, request, *args, **kwargs):
         cert = self.get_object()
-        if not cert.pdf_file:
-            # Fallback or generate on the fly
-            # We will implement xhtml2pdf generation here
+        if cert.pdf_file:
+            return Response({'pdf_url': cert.pdf_file.url})
+        try:
+            pdf_bytes = store_certificate_pdf(cert)
+        except Exception:
             return Response({'error': 'PDF not generated yet.'}, status=status.HTTP_404_NOT_FOUND)
-        
-        # For a Cloudinary backed FileField, return the URL to redirect to
-        return Response({'pdf_url': cert.pdf_file.url})
+        if cert.pdf_file:
+            return Response({'pdf_url': cert.pdf_file.url})
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="afrivate-certificate-{cert.id}.pdf"'
+        return response
