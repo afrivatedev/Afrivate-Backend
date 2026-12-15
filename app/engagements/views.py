@@ -1,3 +1,7 @@
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+
+from django.contrib.auth import get_user_model
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import viewsets, status, generics
@@ -16,6 +20,7 @@ from .serializers import (
     CertificateSerializer,
     PublicCertificateSerializer
 )
+from opportunities.models import Opportunity
 from user_database.permissions import IsPathfinderUser, IsEnablerUser
 
 class EngagementRecordViewSet(viewsets.ModelViewSet):
@@ -35,6 +40,76 @@ class EngagementRecordViewSet(viewsets.ModelViewSet):
         if instance.is_locked:
             raise ValidationError({'detail': 'This record is locked and cannot be deleted.'})
         instance.delete()
+
+    @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated, IsEnablerUser])
+    def record(self, request):
+        """Organisation only: record work for an existing volunteer account."""
+        email = str(request.data.get('volunteer_email') or '').strip()
+        role_title = str(request.data.get('role_title') or '').strip()
+        if not email or not role_title:
+            return Response(
+                {'detail': 'A volunteer account email and a role title are required.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        volunteer = get_user_model().objects.filter(email__iexact=email, role='pathfinder').first()
+        if volunteer is None:
+            return Response(
+                {'detail': 'No volunteer account uses that email.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        end_date = request.data.get('end_date') or None
+        if end_date:
+            try:
+                datetime.strptime(str(end_date), '%Y-%m-%d')
+            except ValueError:
+                return Response(
+                    {'detail': 'The end date must use the form YYYY-MM-DD.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        total_hours = None
+        hours = request.data.get('total_hours')
+        if hours not in (None, ''):
+            try:
+                total_hours = Decimal(str(hours))
+            except (InvalidOperation, ValueError):
+                return Response(
+                    {'detail': 'Hours must be a number.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if total_hours < 0:
+                return Response(
+                    {'detail': 'Hours cannot be negative.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        opportunity = None
+        opportunity_id = request.data.get('opportunity')
+        if opportunity_id not in (None, ''):
+            opportunity = Opportunity.objects.filter(id=opportunity_id, created_by=request.user).first()
+            if opportunity is None:
+                return Response(
+                    {'detail': 'That role is not one of yours.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if EngagementRecord.objects.filter(volunteer=volunteer, opportunity=opportunity).exists():
+                return Response(
+                    {'detail': 'An engagement for this volunteer and role already exists.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        engagement = EngagementRecord.objects.create(
+            volunteer=volunteer,
+            organization=request.user,
+            opportunity=opportunity,
+            role_title=role_title[:255],
+            end_date=end_date,
+            total_hours=total_hours,
+            status='in_progress',
+        )
+        return Response(self.get_serializer(engagement).data, status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated, IsEnablerUser])
     def pending_attestations(self, request):

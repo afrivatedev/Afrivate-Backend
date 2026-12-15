@@ -46,6 +46,66 @@ class EngagementTests(TestCase):
         storage.start()
         self.addCleanup(storage.stop)
 
+    def test_enabler_records_engagement_for_volunteer_email(self):
+        self.client.force_authenticate(user=self.enabler)
+        response = self.client.post(
+            '/api/engagements/engagements/record/',
+            {
+                'volunteer_email': 'vol@example.com',
+                'role_title': 'Workshop facilitator',
+                'total_hours': '4',
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 201)
+        record = EngagementRecord.objects.get(role_title='Workshop facilitator')
+        self.assertEqual(record.volunteer, self.pathfinder)
+        self.assertEqual(record.organization, self.enabler)
+        self.assertEqual(record.status, 'in_progress')
+
+    def test_record_rejects_unknown_volunteer_email(self):
+        self.client.force_authenticate(user=self.enabler)
+        response = self.client.post(
+            '/api/engagements/engagements/record/',
+            {'volunteer_email': 'missing@example.com', 'role_title': 'Workshop facilitator'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(EngagementRecord.objects.filter(role_title='Workshop facilitator').exists())
+
+    def test_record_rejects_a_second_engagement_for_the_same_role(self):
+        EngagementRecord.objects.create(
+            volunteer=self.pathfinder,
+            organization=self.enabler,
+            opportunity=self.opportunity,
+            role_title=self.opportunity.title,
+            status='in_progress',
+        )
+        self.client.force_authenticate(user=self.enabler)
+        response = self.client.post(
+            '/api/engagements/engagements/record/',
+            {
+                'volunteer_email': 'vol@example.com',
+                'role_title': 'Workshop facilitator',
+                'opportunity': self.opportunity.id,
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            EngagementRecord.objects.filter(volunteer=self.pathfinder, opportunity=self.opportunity).count(),
+            1,
+        )
+
+    def test_pathfinder_cannot_record_an_engagement(self):
+        self.client.force_authenticate(user=self.pathfinder)
+        response = self.client.post(
+            '/api/engagements/engagements/record/',
+            {'volunteer_email': 'vol@example.com', 'role_title': 'Workshop facilitator'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 403)
+
     def test_engagement_record_auto_creation(self):
         # Change status to accepted
         self.application.status = 'accepted'
