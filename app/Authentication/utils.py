@@ -5,7 +5,6 @@ import threading
 import resend
 from django.conf import settings
 from django.db import transaction
-from celery import shared_task
 
 resend.api_key = settings.RESEND_API_KEY
 
@@ -26,18 +25,79 @@ def greeting_line(name):
     return f"Dear {cleaned},"
 
 
-def formatted_from():
-    """Display name is AfriVate. The mailbox itself stays in DEFAULT_FROM_EMAIL
-    until DNS for afrivate.africa is ready. Do not hard-code a new From domain here.
-    """
-    raw = (getattr(settings, "DEFAULT_FROM_EMAIL", None) or "").strip()
+# afrivate.org expired on 3 Dec 2026. Resend rejects every message sent from it.
+_EXPIRED_FROM_DOMAINS = {"afrivate.org", "www.afrivate.org"}
+
+
+def _mailbox(raw):
+    raw = (raw or "").strip()
     if "<" in raw and raw.endswith(">"):
-        email = raw[raw.rfind("<") + 1:-1].strip()
-    else:
-        email = raw
-    if "@" not in email:
-        email = "info@afrivate.africa"
-    return f"AfriVate <{email}>"
+        return raw[raw.rfind("<") + 1:-1].strip()
+    return raw
+
+
+def delivery_from():
+    """Return (From header, whether Resend can send it).
+
+    A missing or expired From domain cannot go through Resend. The SMTP
+    mailbox is used instead, so a code can still leave the server.
+    """
+    configured = _mailbox(getattr(settings, "DEFAULT_FROM_EMAIL", None))
+    domain = configured.rsplit("@", 1)[-1].lower() if "@" in configured else ""
+    if domain and domain not in _EXPIRED_FROM_DOMAINS:
+        return f"AfriVate <{configured}>", True
+    smtp_user = _mailbox(getattr(settings, "EMAIL_HOST_USER", None))
+    if "@" in smtp_user:
+        return f"AfriVate <{smtp_user}>", False
+    return None, False
+
+
+def formatted_from():
+    header, _use_resend = delivery_from()
+    return header
+
+
+def deliver_html_email(subject, recipient, html):
+    """Send one transactional message. Return True only when a provider accepts it."""
+    header, use_resend = delivery_from()
+    if not header or not recipient:
+        logging.error("No usable From address for transactional email")
+        return False
+
+    if use_resend and getattr(settings, "RESEND_API_KEY", None):
+        try:
+            resend.api_key = settings.RESEND_API_KEY
+            resend.Emails.send({
+                "from": header,
+                "to": [recipient],
+                "subject": subject,
+                "html": html,
+            })
+            return True
+        except Exception:
+            logging.exception("Resend refused the message")
+
+    if not (settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD):
+        logging.error("SMTP mailbox is not configured, so the message was not sent")
+        return False
+
+    try:
+        from django.core.mail import EmailMultiAlternatives, get_connection
+        from django.utils.html import strip_tags
+
+        connection = get_connection(timeout=20)
+        message = EmailMultiAlternatives(
+            subject,
+            strip_tags(html),
+            header,
+            [recipient],
+            connection=connection,
+        )
+        message.attach_alternative(html, "text/html")
+        return message.send(fail_silently=False) > 0
+    except Exception:
+        logging.exception("SMTP email failed")
+        return False
 
 
 def send_in_background(task, *args):
@@ -62,73 +122,52 @@ def _html_paragraphs(*lines):
     return "".join(f"<p>{line}</p>" for line in lines)
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=60)
-def send_signup_otp_email(self, email, otp, username="User"):
-    """Send OTP email for new user registration"""
-    hello = greeting_line(username)
-    try:
-        params: resend.Emails.SendParams = {
-            "from": formatted_from(),
-            "to": [email],
-            "subject": "Verify your AfriVate account",
-            "html": _html_paragraphs(
-                hello,
-                "Welcome to AfriVate.",
-                f"Your verification code is: {otp}",
-                "This code is valid for 10 minutes.",
-                "If you did not create an account, you can ignore this email.",
-            ),
-        }
-        resend.Emails.send(params)
+def send_signup_otp_email(email, otp, username="User"):
+    """Send OTP email for new user registration. Return True when it is accepted."""
+    sent = deliver_html_email(
+        "Verify your AfriVate account",
+        email,
+        _html_paragraphs(
+            greeting_line(username),
+            "Welcome to AfriVate.",
+            f"Your verification code is: {otp}",
+            "This code is valid for 10 minutes.",
+            "If you did not create an account, you can ignore this email.",
+        ),
+    )
+    if sent:
         logging.info("Signup OTP sent")
-        return True
-    except Exception as e:
-        logging.error(f"Failed to send signup OTP: {e}")
-        raise self.retry(exc=e)
+    return sent
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=60)
-def sendotp_via_email(self, email, otp, username="User"):
-    """Send OTP to the specified email address"""
-    hello = greeting_line(username)
-    try:
-        params: resend.Emails.SendParams = {
-            "from": formatted_from(),
-            "to": [email],
-            "subject": "Password reset code - AfriVate",
-            "html": _html_paragraphs(
-                hello,
-                "You requested a password reset.",
-                f"Your code is: {otp}",
-                "This code expires in 10 minutes.",
-                "If you did not request this, you can ignore this email.",
-            ),
-        }
-        resend.Emails.send(params)
+def sendotp_via_email(email, otp, username="User"):
+    """Send a password-reset code. Return True when it is accepted."""
+    sent = deliver_html_email(
+        "Password reset code - AfriVate",
+        email,
+        _html_paragraphs(
+            greeting_line(username),
+            "You requested a password reset.",
+            f"Your code is: {otp}",
+            "This code expires in 10 minutes.",
+            "If you did not request this, you can ignore this email.",
+        ),
+    )
+    if sent:
         logging.info("Password reset OTP sent")
-        return True
-    except Exception as e:
-        logging.error(f"Failed to send password reset OTP: {e}")
-        raise self.retry(exc=e)
+    return sent
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=60)
-def send_welcome_email(self, email, name="User"):
-    """Send welcome email after email is verified"""
-    hello = greeting_line(name)
-    try:
-        params: resend.Emails.SendParams = {
-            "from": formatted_from(),
-            "to": [email],
-            "subject": "Welcome to AfriVate",
-            "html": _html_paragraphs(
-                hello,
-                "Your email has been verified. Welcome to AfriVate.",
-            ),
-        }
-        resend.Emails.send(params)
+def send_welcome_email(email, name="User"):
+    """Send welcome email after email is verified. Return True when it is accepted."""
+    sent = deliver_html_email(
+        "Welcome to AfriVate",
+        email,
+        _html_paragraphs(
+            greeting_line(name),
+            "Your email has been verified. Welcome to AfriVate.",
+        ),
+    )
+    if sent:
         logging.info("Welcome email sent")
-        return True
-    except Exception as e:
-        logging.error(f"Failed to send welcome email: {e}")
-        raise self.retry(exc=e)
+    return sent

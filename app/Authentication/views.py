@@ -34,6 +34,8 @@ from user_database.serializers import (
 )
 
 from .utils import sendotp_via_email, send_signup_otp_email, send_welcome_email, send_in_background
+
+EMAIL_NOT_SENT = "We could not send the verification code. Please try again in a few minutes."
 from .lockout import (
     LOCKOUT_MESSAGE,
     clear_failed_attempts,
@@ -73,13 +75,15 @@ class RegisterView(generics.CreateAPIView):
                     user=user,
                     expiry_minutes=10
                 )
-                send_in_background(send_signup_otp_email, user.email, otp, user.username)
+                if not send_signup_otp_email(user.email, otp, user.username):
+                    raise RuntimeError("verification email was not sent")
 
         except Exception as e:
             logging.error(f"Registration failed: {e}")
+            message = EMAIL_NOT_SENT if "verification email" in str(e) else "Registration failed. Please try again."
             return Response(
-                {"error": "Registration failed. Please try again."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                {"error": message},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE if "verification email" in str(e) else status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
         return Response({
@@ -116,8 +120,20 @@ class LoginView(generics.GenericAPIView):
         # Serializer already authenticates the user; we double-check verification here
         # because an unverified user can technically pass password validation.
         if not user.is_email_verified:
+            _verification, otp = EmailVerification.create_otp_verification(
+                email=user.email,
+                verification_type='user_signup',
+                user=user,
+                expiry_minutes=10,
+            )
+            if not send_signup_otp_email(user.email, otp, user.username):
+                return Response({
+                    "error": "Account not verified. We could not send a new code. Please try again in a few minutes.",
+                    "email": user.email,
+                }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
             return Response({
-                "error": "Account not verified. Please verify your email using the OTP sent to you."
+                "error": "Account not verified. Please verify your email using the OTP sent to you.",
+                "email": user.email,
             }, status=status.HTTP_403_FORBIDDEN)
 
         tokens = user.tokens()  # mints JWT pair with custom claims (role, email)
@@ -160,8 +176,9 @@ class ForgotPasswordView(generics.GenericAPIView):
                 expiry_minutes=10
             )
             
-            send_in_background(sendotp_via_email, user.email, otp, user.username)
-            logging.info("Password reset OTP queued")
+            if not sendotp_via_email(user.email, otp, user.username):
+                return Response({"error": EMAIL_NOT_SENT}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            logging.info("Password reset OTP sent")
             return Response({
                 "success": True,
                 "message": "If the email exists, a password reset code has been sent."
@@ -484,7 +501,8 @@ class ResendOtpView(generics.GenericAPIView):
         verification.last_resend_at = timezone.now()
         verification.save()
 
-        send_in_background(send_signup_otp_email, email, otp, user.username)
+        if not send_signup_otp_email(email, otp, user.username):
+            return Response({"error": EMAIL_NOT_SENT}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
         logging.info(f"OTP resent to {email}, resend count: {verification.resend_count}")
 
