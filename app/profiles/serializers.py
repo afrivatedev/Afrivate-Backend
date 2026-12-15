@@ -230,7 +230,26 @@ class PathfinderProfileSerializer(BaseProfileSerializer):
             raise serializers.ValidationError("The goal period must be 200 characters or fewer.")
         if target < 1 or target > 10000:
             raise serializers.ValidationError("The goal target must be between 1 and 10000.")
-        return {"title": title, "period": period, "target": target}
+        return {"title": title, "period": period, "target": target, "public": value.get("public") is True}
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        owner_id = getattr(getattr(instance, "profile", None), "user_id", None)
+        if request is None or not getattr(user, "is_authenticated", False) or getattr(user, "id", None) == owner_id:
+            return data
+        goal = data.get("personal_goal")
+        if isinstance(goal, dict) and goal.get("public") is True:
+            data["personal_goal"] = {
+                "title": goal.get("title") or "",
+                "period": goal.get("period") or "",
+                "target": goal.get("target"),
+                "public": True,
+            }
+        else:
+            data.pop("personal_goal", None)
+        return data
 
     def validate(self, attrs):
         user = self.context["request"].user
@@ -427,6 +446,7 @@ class PublicPathfinderProfileSerializer(serializers.ModelSerializer):
     educations = EducationSerializer(source="pathfinder_education", many=True, read_only=True)
     certifications = CertificationSerializer(source="pathfinder_certifications", many=True, read_only=True)
     social_links = SocialLinkSerializer(source="profile.social_links", many=True, read_only=True)
+    public_goal = serializers.SerializerMethodField()
 
     class Meta:
         model = PathfinderProfileExtra
@@ -434,8 +454,19 @@ class PublicPathfinderProfileSerializer(serializers.ModelSerializer):
             'id', 'first_name', 'last_name', 'other_name', 'title',
             'about', 'work_experience', 'languages',
             'base_details', 'social_links', 'skills', 'educations', 'certifications',
+            'public_goal',
         ]
         read_only_fields = fields
+
+    def get_public_goal(self, obj):
+        goal = obj.personal_goal if isinstance(getattr(obj, "personal_goal", None), dict) else None
+        if not goal or goal.get("public") is not True:
+            return None
+        return {
+            "title": goal.get("title") or "",
+            "period": goal.get("period") or "",
+            "target": goal.get("target"),
+        }
 
 
 class PublicEnablerProfileSerializer(serializers.ModelSerializer):
