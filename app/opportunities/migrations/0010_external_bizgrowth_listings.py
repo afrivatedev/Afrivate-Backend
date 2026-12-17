@@ -1,10 +1,6 @@
-import json
-from pathlib import Path
-
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
-from django.utils.dateparse import parse_datetime
 
 
 TYPE_CHOICES = [
@@ -22,41 +18,6 @@ TYPE_CHOICES = [
     ("training", "Training"),
     ("impact_loan", "Impact loan"),
 ]
-
-
-def load_bizgrowth(apps, schema_editor):
-    Opportunity = apps.get_model("opportunities", "Opportunity")
-    path = Path(__file__).resolve().parent.parent / "data" / "bizgrowth_open.json"
-    records = json.loads(path.read_text(encoding="utf-8"))
-    for record in records:
-        posted_at = parse_datetime(record.get("posted_at") or "")
-        deadline = parse_datetime(record.get("deadline") or "")
-        opportunity, created = Opportunity.objects.get_or_create(
-            title=record["title"],
-            link=record["link"],
-            defaults={
-                "opportunity_type": record["opportunity_type"],
-                "description": record["description"],
-                "is_open": True,
-                "is_external": True,
-                "source": "bizgrowthafrica",
-                "organization_name": record.get("organization_name") or "",
-                "location": record.get("location") or "",
-                "deadline": deadline,
-                "published_at": posted_at,
-                "created_by": None,
-            },
-        )
-        if created and posted_at:
-            Opportunity.objects.filter(pk=opportunity.pk).update(
-                posted_at=posted_at,
-                published_at=posted_at,
-            )
-
-
-def remove_bizgrowth(apps, schema_editor):
-    Opportunity = apps.get_model("opportunities", "Opportunity")
-    Opportunity.objects.filter(source="bizgrowthafrica", is_external=True).delete()
 
 
 class Migration(migrations.Migration):
@@ -118,5 +79,4 @@ class Migration(migrations.Migration):
                 max_length=100,
             ),
         ),
-        migrations.RunPython(load_bizgrowth, remove_bizgrowth),
     ]
