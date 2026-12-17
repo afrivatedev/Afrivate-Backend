@@ -9,6 +9,10 @@ class OpportunitySerializer(serializers.ModelSerializer):
     organization_tier = serializers.SerializerMethodField()
 
     def get_created_by_name(self, obj):
+        if obj.is_external:
+            return obj.organization_name or ""
+        if obj.created_by_id is None:
+            return obj.organization_name or ""
         try:
             return obj.created_by.profile.enabler_extra.name
         except Exception:
@@ -19,6 +23,8 @@ class OpportunitySerializer(serializers.ModelSerializer):
 
     def get_organization_tier(self, obj):
         """Active organization tier for the person who posted the role. Empty when none is active."""
+        if obj.created_by_id is None:
+            return ""
         try:
             organizations = obj.created_by.organizations_created.all()
         except Exception:
@@ -37,9 +43,14 @@ class OpportunitySerializer(serializers.ModelSerializer):
             'link', 'posted_at', 'is_open', 'created_by_name', 'created_by',
             'target_applicants', 'applications_count', 'custom_questions',
             'organization_tier',
+            'is_external', 'source', 'organization_name', 'location',
+            'work_mode', 'deadline',
         ]
         
-        read_only_fields = ['created_by', 'posted_at']
+        read_only_fields = [
+            'created_by', 'posted_at', 'is_external', 'source',
+            'organization_name', 'location', 'work_mode', 'deadline',
+        ]
         # UniqueTogetherValidator catches (title, link) duplicates and returns a clean 400.
         # The model also has unique_together which would raise an IntegrityError without this.
         validators = [

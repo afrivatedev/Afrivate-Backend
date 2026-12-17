@@ -158,3 +158,21 @@ class SeedDevOpportunitiesCommandTests(TestCase):
         self.assertEqual(response.status_code, 200)
         # Paginated public list should surface the seeded rows.
         self.assertGreaterEqual(response.data.get('count', 0), first_count)
+
+    def test_external_listing_names_the_source_organisation(self):
+        external = Opportunity.objects.create(
+            title='Open grant from BizGrowth Africa',
+            opportunity_type='grant',
+            description='A real listing.',
+            link='https://www.bizgrowthafrica.com/opportunities/example-grant',
+            is_external=True,
+            source='bizgrowthafrica',
+            organization_name='Example Foundation',
+            location='Nigeria',
+            created_by=None,
+        )
+        from .serializers import OpportunitySerializer
+        payload = OpportunitySerializer(external).data
+        self.assertTrue(payload['is_external'])
+        self.assertEqual(payload['created_by_name'], 'Example Foundation')
+        self.assertIsNone(payload['created_by'])

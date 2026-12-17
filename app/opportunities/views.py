@@ -43,7 +43,7 @@ def admin_opportunity_list(request):
             'opportunity_type': opp.opportunity_type,
             'is_open': opp.is_open,
             'posted_at': opp.posted_at,
-            'created_by': opp.created_by.username,
+            'created_by': opp.created_by.username if opp.created_by_id else "",
             'bookmark_count': bookmark_count,
         })
     return JsonResponse(data, safe=False)

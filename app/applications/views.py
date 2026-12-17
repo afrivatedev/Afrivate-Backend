@@ -75,6 +75,11 @@ class ApplicationViewSet(viewsets.ModelViewSet):
         if Application.objects.filter(user=user, opportunity=opportunity).exists():
             raise ValidationError({"detail": "You have already applied for this opportunity."})
 
+        if getattr(opportunity, "is_external", False) or opportunity.created_by_id is None:
+            raise ValidationError({
+                "detail": "This listing is hosted on another site. Apply from the original page.",
+            })
+
         application = serializer.save(user=user)
 
         # Targeted notification to the enabler — recipient set to opportunity owner
