@@ -58,11 +58,15 @@ class BrandedMailTests(TestCase):
         self.assertTrue(sent)
         html = resend_send.call_args[0][0]["html"]
         self.assertIn("123456", html)
-        self.assertIn("#6A00B1", html)
+        self.assertIn("#8D4087", html)
+        self.assertIn("Elevating Life in Africa", html)
+        self.assertIn("Abuja, Nigeria", html)
         self.assertIn("AfriVate", html)
         self.assertIn("Confirm your email", html)
         self.assertNotIn("afrivatehrvolunteert_4199", html)
         self.assertNotIn("afrivate.org", html)
+        self.assertNotIn("413 The Fusion", html)
+        self.assertNotIn("#6A00B1", html)
 
 
 @override_settings(
