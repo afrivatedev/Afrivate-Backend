@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from Authentication.utils import deliver_html_email, delivery_from
+from Authentication.utils import deliver_html_email, delivery_from, send_signup_otp_email
 
 User = get_user_model()
 
@@ -33,6 +33,36 @@ class OtpMailDeliveryTests(TestCase):
     def test_delivery_reports_failure_when_smtp_refuses(self, _smtp_send):
         sent = deliver_html_email("Verify your AfriVate account", "person@example.com", "<p>code</p>")
         self.assertFalse(sent)
+
+
+@override_settings(
+    DEFAULT_FROM_EMAIL="noreply@mail.afrivate.africa",
+    EMAIL_HOST_USER="mailer@gmail.com",
+    EMAIL_HOST_PASSWORD="local-test-only",
+    RESEND_API_KEY="re_test",
+    FRONTEND_URL="https://afrivate-volunteer-module-frontend.vercel.app",
+)
+class BrandedMailTests(TestCase):
+    def test_verified_subdomain_uses_resend(self):
+        header, use_resend = delivery_from()
+        self.assertTrue(use_resend)
+        self.assertEqual(header, "AfriVate <noreply@mail.afrivate.africa>")
+
+    @patch("resend.Emails.send")
+    def test_signup_email_uses_the_brand_layout(self, resend_send):
+        sent = send_signup_otp_email(
+            "person@example.com",
+            "123456",
+            "afrivatehrvolunteert_4199",
+        )
+        self.assertTrue(sent)
+        html = resend_send.call_args[0][0]["html"]
+        self.assertIn("123456", html)
+        self.assertIn("#6A00B1", html)
+        self.assertIn("AfriVate", html)
+        self.assertIn("Confirm your email", html)
+        self.assertNotIn("afrivatehrvolunteert_4199", html)
+        self.assertNotIn("afrivate.org", html)
 
 
 @override_settings(

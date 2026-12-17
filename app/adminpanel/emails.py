@@ -4,11 +4,9 @@ Follows the same Resend + Celery pattern as Authentication.utils."""
 
 import logging
 
-import resend
 from celery import shared_task
-from django.conf import settings
 
-resend.api_key = settings.RESEND_API_KEY
+from Authentication.utils import deliver_html_email, render_branded_email
 
 CHUNK_LOG_EVERY = 50
 
@@ -32,17 +30,18 @@ def queue_email(task, *args):
 def send_admin_email(self, email, subject, body):
     """Single-recipient email from the admin dashboard."""
     try:
-        params: resend.Emails.SendParams = {
-            "from": settings.DEFAULT_FROM_EMAIL,
-            "to": [email],
-            "subject": subject,
-            "html": f"<p>{body}</p>",
-        }
-        resend.Emails.send(params)
-        logging.info(f"Admin message sent to {email}")
+        html = render_branded_email(
+            subject,
+            "A message from AfriVate",
+            subject,
+            body.splitlines() or [body],
+        )
+        if not deliver_html_email(subject, email, html):
+            raise RuntimeError("email was not accepted")
+        logging.info("Admin message accepted")
         return True
     except Exception as e:
-        logging.error(f"Failed to send admin message to {email}: {e}")
+        logging.error(f"Failed to send admin message: {e}")
         raise self.retry(exc=e)
 
 
@@ -53,16 +52,18 @@ def send_bulk_admin_email(self, emails, subject, body):
     sent = 0
     for i, email in enumerate(emails):
         try:
-            params: resend.Emails.SendParams = {
-                "from": settings.DEFAULT_FROM_EMAIL,
-                "to": [email],
-                "subject": subject,
-                "html": f"<p>{body}</p>",
-            }
-            resend.Emails.send(params)
-            sent += 1
-        except Exception as e:
-            logging.error(f"Broadcast: failed to send to {email}: {e}")
+            html = render_branded_email(
+                subject,
+                "A message from AfriVate",
+                subject,
+                body.splitlines() or [body],
+            )
+            if deliver_html_email(subject, email, html):
+                sent += 1
+            else:
+                logging.error("Broadcast: provider did not accept a message")
+        except Exception:
+            logging.exception("Broadcast: failed to send one message")
         if (i + 1) % CHUNK_LOG_EVERY == 0:
             logging.info(f"Broadcast progress: {i + 1}/{len(emails)}")
     logging.info(f"Broadcast complete: {sent}/{len(emails)} delivered")
