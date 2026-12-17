@@ -1,6 +1,9 @@
+import base64
 import logging
 import re
 import threading
+from email.mime.image import MIMEImage
+from pathlib import Path
 
 import resend
 from django.conf import settings
@@ -58,6 +61,14 @@ def formatted_from():
     return header
 
 
+def _lockup_bytes():
+    path = Path(__file__).resolve().parent / "email_assets" / "afrivate-lockup.png"
+    if not path.is_file():
+        logging.error("AfriVate lockup file is missing")
+        return None
+    return path.read_bytes()
+
+
 def deliver_html_email(subject, recipient, html):
     """Send one transactional message. Return True only when a provider accepts it."""
     header, use_resend = delivery_from()
@@ -70,13 +81,21 @@ def deliver_html_email(subject, recipient, html):
             resend.api_key = settings.RESEND_API_KEY
             from django.utils.html import strip_tags
 
-            resend.Emails.send({
+            payload = {
                 "from": header,
                 "to": [recipient],
                 "subject": subject,
                 "html": html,
                 "text": strip_tags(html),
-            })
+            }
+            logo = _lockup_bytes()
+            if logo:
+                payload["attachments"] = [{
+                    "filename": "afrivate-lockup.png",
+                    "content": base64.b64encode(logo).decode("ascii"),
+                    "content_id": "afrivate-lockup",
+                }]
+            resend.Emails.send(payload)
             return True
         except Exception:
             logging.exception("Resend refused the message")
@@ -98,6 +117,12 @@ def deliver_html_email(subject, recipient, html):
             connection=connection,
         )
         message.attach_alternative(html, "text/html")
+        logo = _lockup_bytes()
+        if logo:
+            image = MIMEImage(logo)
+            image.add_header("Content-ID", "<afrivate-lockup>")
+            image.add_header("Content-Disposition", "inline", filename="afrivate-lockup.png")
+            message.attach(image)
         return message.send(fail_silently=False) > 0
     except Exception:
         logging.exception("SMTP email failed")
@@ -122,12 +147,12 @@ def send_in_background(task, *args):
     )
 
 
-def render_branded_email(preheader, eyebrow, headline, lines, code=None, action_label=None, action_url=None):
-    """Table layout in AfriVate purple. Works with images turned off."""
+def render_branded_email(preheader, eyebrow, headline, lines, code=None, action_label=None, action_url=None, logo_src="cid:afrivate-lockup"):
+    """Letterhead layout from the AfriVate brand book. The mark still has alt text if images are off."""
     site = (getattr(settings, "FRONTEND_URL", None) or "https://afrivate.africa").rstrip("/")
     paragraphs = "".join(
-        "<p style=\"margin:0 0 16px;font-family:Segoe UI,Helvetica,Arial,sans-serif;"
-        "font-size:16px;line-height:1.6;color:#2A2033;\">"
+        "<p style=\"margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;"
+        "font-size:16px;line-height:1.6;color:#000000;\">"
         f"{escape(line)}</p>"
         for line in lines
     )
@@ -136,22 +161,22 @@ def render_branded_email(preheader, eyebrow, headline, lines, code=None, action_
         code_block = (
             "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" "
             "style=\"margin:4px 0 20px;\">"
-            "<tr><td align=\"center\" style=\"background:#F6EEFB;border:1px solid #E4D0F5;"
-            "border-radius:12px;padding:20px 12px;\">"
+            "<tr><td align=\"center\" style=\"background:#F0E7F6;border:1px solid #EBDCEB;"
+            "border-radius:14px;padding:20px 12px;\">"
             "<div style=\"font-family:Consolas,Courier New,monospace;font-size:32px;"
-            "font-weight:700;letter-spacing:8px;color:#6A00B1;\">"
+            "font-weight:700;letter-spacing:8px;color:#8D4087;\">"
             f"{escape(str(code))}</div>"
-            "<div style=\"margin-top:8px;font-family:Segoe UI,Helvetica,Arial,sans-serif;"
-            "font-size:12px;letter-spacing:0.4px;color:#6B5A78;\">Valid for 10 minutes</div>"
+            "<div style=\"margin-top:8px;font-family:Arial,Helvetica,sans-serif;"
+            "font-size:12px;letter-spacing:0.4px;color:#000000;\">Valid for 10 minutes</div>"
             "</td></tr></table>"
         )
     action_block = ""
     if action_label and action_url:
         action_block = (
             "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:8px 0 4px;\">"
-            "<tr><td align=\"center\" bgcolor=\"#6A00B1\" style=\"border-radius:999px;\">"
-            f"<a href=\"{escape(action_url)}\" style=\"display:inline-block;padding:12px 24px;"
-            "font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;font-weight:600;"
+            "<tr><td align=\"center\" bgcolor=\"#8D4087\" style=\"border-radius:14px;\">"
+            f"<a href=\"{escape(action_url)}\" style=\"display:inline-block;padding:12px 22px;"
+            "font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;"
             f"color:#ffffff;text-decoration:none;\">{escape(action_label)}</a>"
             "</td></tr></table>"
         )
@@ -162,48 +187,63 @@ def render_branded_email(preheader, eyebrow, headline, lines, code=None, action_
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{escape(headline)}</title>
 </head>
-<body style="margin:0;padding:0;background:#F7F2FB;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#F7F2FB;">{escape(preheader)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F7F2FB;">
+<body style="margin:0;padding:0;background:#F7F2F0;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#F7F2F0;">{escape(preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F7F2F0;">
   <tr>
-    <td align="center" style="padding:32px 16px;">
-      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#ffffff;border-radius:18px;overflow:hidden;">
+    <td align="center" style="padding:28px 12px;">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#ffffff;">
         <tr>
-          <td style="background:#6A00B1;padding:28px 32px 22px;">
-            <div style="font-family:Georgia,'Times New Roman',serif;font-size:30px;line-height:1;color:#ffffff;">AfriVate</div>
-            <div style="margin-top:8px;font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:#F3E6FF;">Volunteering across Africa</div>
+          <td style="padding:22px 24px 16px;background:#ffffff;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+              <tr>
+                <td valign="middle" width="230" style="width:230px;">
+                  <img src="{escape(logo_src)}" alt="AfriVate. Elevating Life in Africa." width="210" style="display:block;width:210px;max-width:100%;height:auto;border:0;">
+                </td>
+                <td width="18" style="width:18px;border-left:3px solid #8D4087;font-size:0;line-height:0;">&nbsp;</td>
+                <td valign="middle" style="padding-left:16px;font-family:Arial,Helvetica,sans-serif;color:#000000;">
+                  <div style="font-size:15px;font-weight:700;line-height:1.3;">AfriVate Technologies Ltd</div>
+                  <div style="margin-top:4px;font-size:13px;line-height:1.45;">support@afrivate.africa<br>afrivate.africa</div>
+                </td>
+              </tr>
+            </table>
           </td>
         </tr>
         <tr>
-          <td style="height:4px;background:#8D4087;font-size:0;line-height:0;">&nbsp;</td>
+          <td style="height:8px;background:#8D4087;font-size:0;line-height:0;">&nbsp;</td>
         </tr>
         <tr>
-          <td style="padding:32px 32px 8px;">
-            <div style="font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#6A00B1;">{escape(eyebrow)}</div>
-            <h1 style="margin:8px 0 18px;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.25;font-weight:600;color:#1C1224;">{escape(headline)}</h1>
+          <td style="padding:28px 28px 8px;">
+            <div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:#8D4087;">{escape(eyebrow)}</div>
+            <h1 style="margin:8px 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:1.25;font-weight:700;color:#000000;">{escape(headline)}</h1>
             {paragraphs}
             {code_block}
             {action_block}
           </td>
         </tr>
         <tr>
-          <td style="padding:8px 32px 28px;">
-            <p style="margin:0;font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#6B5A78;">If you did not ask for this email, you can ignore it. Your account stays as it is.</p>
+          <td style="padding:4px 28px 24px;">
+            <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#000000;">If you did not ask for this email, you can ignore it. Your account stays as it is.</p>
           </td>
         </tr>
         <tr>
-          <td style="padding:20px 32px 24px;background:#FAF7FC;">
-            <p style="margin:0 0 6px;font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;color:#6A00B1;">AfriVate</p>
-            <p style="margin:0 0 10px;font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#6B5A78;">413 The Fusion, Olusegun Obasanjo Way, Wuye, Abuja<br>support@afrivate.africa</p>
-            <p style="margin:0;font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;">
-              <a href="{escape(site)}" style="color:#6A00B1;text-decoration:none;">Open AfriVate</a>
-              <span style="color:#CDBFD6;"> &nbsp;·&nbsp; </span>
-              <a href="https://x.com/Afrivate" style="color:#6B5A78;text-decoration:none;">X</a>
-              <span style="color:#CDBFD6;"> &nbsp;·&nbsp; </span>
-              <a href="https://www.instagram.com/afrivate_/" style="color:#6B5A78;text-decoration:none;">Instagram</a>
-              <span style="color:#CDBFD6;"> &nbsp;·&nbsp; </span>
-              <a href="https://www.linkedin.com/company/afrivate/" style="color:#6B5A78;text-decoration:none;">LinkedIn</a>
-            </p>
+          <td style="background:#8D4087;padding:16px 18px 18px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+              <tr>
+                <td valign="top" width="34%" style="width:34%;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.45;color:#ffffff;">
+                  <div style="font-weight:700;letter-spacing:0.4px;">HEAD OFFICE</div>
+                  AfriVate Technologies Ltd<br>Abuja, Nigeria
+                </td>
+                <td valign="top" width="33%" style="width:33%;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.45;color:#ffffff;border-left:1px solid #ffffff;padding-left:12px;">
+                  <div style="font-weight:700;letter-spacing:0.4px;">CONTACT</div>
+                  support@afrivate.africa
+                </td>
+                <td valign="top" width="33%" style="width:33%;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.45;color:#ffffff;border-left:1px solid #ffffff;padding-left:12px;">
+                  <div style="font-weight:700;letter-spacing:0.4px;">WEB</div>
+                  <a href="{escape(site)}" style="color:#ffffff;text-decoration:none;">afrivate.africa</a>
+                </td>
+              </tr>
+            </table>
           </td>
         </tr>
       </table>
