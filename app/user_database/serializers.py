@@ -61,6 +61,7 @@ class CustomUserLoginSerializer(serializers.Serializer):
     username_or_email = serializers.CharField()
     password = serializers.CharField(
         style={'input_type': 'password'}, write_only=True)
+    remember = serializers.BooleanField(required=False, default=False)
 
     def validate(self, data):
         username_or_email = data.get('username_or_email')
@@ -284,6 +285,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 class VerifyRegistrationOTPSerializer(serializers.Serializer):
     email = serializers.EmailField()
     otp = serializers.CharField(max_length=6)
+    remember = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs):
         email = attrs.get('email').lower().strip()
@@ -332,6 +334,7 @@ class RequestLoginOTPSerializer(serializers.Serializer):
 class VerifyLoginOTPSerializer(serializers.Serializer):
     email = serializers.EmailField()
     otp = serializers.CharField(max_length=6)
+    remember = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs):
         email = attrs.get('email').lower().strip()

@@ -150,7 +150,7 @@ class LoginView(generics.GenericAPIView):
                 "email": user.email,
             }, status=status.HTTP_403_FORBIDDEN)
 
-        tokens = user.tokens()  # mints JWT pair with custom claims (role, email)
+        tokens = user.tokens(remember=serializer.validated_data.get('remember', False))
         logging.info(f"Generating tokens for user {user.id}")
         
         return Response({
@@ -260,7 +260,7 @@ class VerifyLoginOtpView(generics.GenericAPIView):
         ).update(is_verified=True)
         clear_failed_attempts('user', identifier)
 
-        tokens = user.tokens()
+        tokens = user.tokens(remember=serializer.validated_data.get('remember', False))
         logging.info(f"Login OTP verified for user {user.id}")
         return Response({
             "message": "Login successful",
@@ -539,7 +539,7 @@ class OtpVerifyView(generics.GenericAPIView):
         logging.info(f"OTP verified successfully for user {user.email}")
         
         # Generate tokens
-        tokens = user.tokens()
+        tokens = user.tokens(remember=serializer.validated_data.get('remember', False))
         
         return Response({
             "success": True,

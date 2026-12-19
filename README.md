@@ -58,6 +58,7 @@ Production docs: `https://afrivate-backend-production.up.railway.app/api/v1/docs
 All protected endpoints require `Authorization: Bearer <access_token>`.
 
 - Access tokens expire in **1 hour** — refresh with `POST /api/auth/token/refresh/`.
+- Refresh tokens last **6 hours**, or **30 days** when login sends `remember: true`.
 - Registration requires email OTP verification before login is permitted.
 
 ## Key Endpoints

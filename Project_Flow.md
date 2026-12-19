@@ -215,6 +215,7 @@ Below is a simplified map showing how screens/pages connect to each other:
 2. Frontend calls `POST /api/auth/login/`.
 3. Backend authenticates the user and returns **access + refresh tokens** + user details (including their `role`).
 4. Frontend stores tokens, saves the `role` to know which dashboard to show, and redirects.
+5. If **Remember me** is checked, the frontend sends `remember: true`. The refresh token then lasts 30 days and stays in browser storage after the browser is closed. Unchecked login keeps a 6-hour refresh token in tab storage.
 
 > ⚠️ If the user has not verified their email, login will fail with an error.
 
@@ -1470,7 +1471,7 @@ resume: [PDF file]
 ### Token & Session Rules
 
 - 📌 **Access tokens expire in 1 hour.** The frontend must refresh them automatically using the refresh token.
-- 📌 **Refresh tokens expire in 1 day.** After this, the user must log in again.
+- 📌 **Refresh tokens expire in 6 hours, or 30 days when Remember me is checked.** After this, the user must log in again.
 - 📌 **Tokens are invalidated on logout.** A logged-out refresh token cannot be reused.
 - 📌 **Google OAuth users can add email/password later.** This is optional, using the `set-password` endpoint.
 

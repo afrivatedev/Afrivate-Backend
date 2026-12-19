@@ -20,7 +20,8 @@ Only share real account data in a report if it is your own test account.
 **Login and tokens**
 - Login uses JWT (djangorestframework-simplejwt).
 - The volunteer site keeps tokens in browser storage. A cookie set by the Render host would be a third-party cookie on the Vercel site, and browsers drop those. Switch to HttpOnly cookies when the site and the API both sit on afrivate.africa.
-- Access tokens last 1 hour. Refresh tokens last 6 hours.
+- Access tokens last 1 hour. Refresh tokens last 6 hours, or 30 days when Remember me is checked.
+- Refresh keeps the same Remember me lifetime. Unchecked sign-in stays a 6-hour session.
 - Refresh tokens rotate on every use, and the old one is blacklisted.
 - Logout blacklists the refresh token.
 
