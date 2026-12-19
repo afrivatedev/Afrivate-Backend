@@ -57,8 +57,9 @@ Django / DRF (Render web service, Gunicorn)
 1. Register creates an unverified user and emails a 6-digit OTP.
 2. Verify OTP returns an access token (1 hour) and a refresh token (6 hours).
 3. Login returns the same pair for verified users.
-4. Google sign-in verifies the Google ID token, then returns the same pair.
-5. Refresh rotates the refresh token. The old one is blacklisted.
+4. Passwordless sign-in emails a 6-digit code. Verifying that code returns the same pair.
+5. Google sign-in verifies the Google ID token, then returns the same pair.
+6. Refresh rotates the refresh token. The old one is blacklisted.
 
 ## Environment variables
 

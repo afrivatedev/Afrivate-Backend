@@ -66,6 +66,8 @@ All protected endpoints require `Authorization: Bearer <access_token>`.
 |---|---|---|
 | `/api/auth/register/` | POST | Register (Pathfinder or Enabler) |
 | `/api/auth/login/` | POST | Login with email/username + password |
+| `/api/auth/login-otp/` | POST | Email a passwordless sign-in code |
+| `/api/auth/verify-login-otp/` | POST | Verify a sign-in code and return tokens |
 | `/api/auth/verify-otp/` | POST | Verify registration OTP |
 | `/api/auth/google/pathfinder/` | POST | Google OAuth as Pathfinder |
 | `/api/auth/google/enabler/` | POST | Google OAuth as Enabler |

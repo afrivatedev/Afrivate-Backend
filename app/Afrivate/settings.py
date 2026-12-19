@@ -283,6 +283,7 @@ REST_FRAMEWORK = {
         'auth_verify_email':    '30/hour',
         'admin_login':          '10/hour',
         'auth_forgot_password': '5/hour',
+        'auth_login_otp':       '5/hour',
         'auth_password_reset':  '10/hour',
         'org_create':                  '10/hour',
         'org_document_upload':         '60/hour',

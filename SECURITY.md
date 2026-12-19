@@ -27,16 +27,17 @@ Only share real account data in a report if it is your own test account.
 **Codes and links**
 - Email verification OTP: 6 digits, valid 10 minutes.
 - Password reset: code expires after 15 minutes and is single use.
-- No magic links exist today. If added, they must expire in about 30 minutes and work once.
+- Passwordless sign-in: a 6-digit email code, valid 10 minutes, single use. The code is typed in; it is not placed in a URL. Requesting a code does not reveal whether the account exists.
 
 **Rate limits (per IP, per hour, Redis-backed)**
 
 | Scope | Limit |
 |---|---|
 | Register | 5/hour |
-| Login | 10/hour |
+| Login | 100/min, plus the failed-attempt lock |
 | OTP verify | 10/hour |
 | Resend OTP | 5/hour |
+| Sign-in code request | 5/hour |
 | Forgot password | 5/hour |
 | Password reset | 10/hour |
 | Admin login | 10/hour |

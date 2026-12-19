@@ -11,6 +11,8 @@ urlpatterns = [
     path('', index, name='index'),
     path('register/', RegisterView.as_view(), name='register'),
     path('login/', LoginView.as_view(), name='login'),
+    path('login-otp/', RequestLoginOtpView.as_view(), name='login-otp'),
+    path('verify-login-otp/', VerifyLoginOtpView.as_view(), name='verify-login-otp'),
 
     # The plain token/ login route was removed: it had no rate limit and issued tokens
     # without the email-verified, active and suspended checks that LoginView applies.

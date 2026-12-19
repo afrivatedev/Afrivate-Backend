@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from Authentication.utils import deliver_html_email, delivery_from, send_signup_otp_email
+from Authentication.utils import deliver_html_email, delivery_from, send_login_otp_email, send_signup_otp_email
 
 User = get_user_model()
 
@@ -70,6 +70,17 @@ class BrandedMailTests(TestCase):
         self.assertNotIn("afrivate.org", html)
         self.assertNotIn("413 The Fusion", html)
         self.assertNotIn("#6A00B1", html)
+
+    @patch("resend.Emails.send")
+    def test_login_email_uses_the_brand_layout(self, resend_send):
+        sent = send_login_otp_email("person@example.com", "654321", "afrivatehrvolunteert_4199")
+        self.assertTrue(sent)
+        html = resend_send.call_args[0][0]["html"]
+        self.assertIn("654321", html)
+        self.assertIn("Enter this code to sign in", html)
+        self.assertIn("10 minutes", html)
+        self.assertNotIn("afrivatehrvolunteert_4199", html)
+        self.assertNotIn("afrivate.org", html)
 
 
 @override_settings(

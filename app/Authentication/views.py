@@ -8,7 +8,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, Q
 
 from rest_framework import generics, status
 from rest_framework.views import APIView
@@ -28,12 +28,20 @@ from user_database.serializers import (
     ChangePasswordSerializer,
     VerifyRegistrationOTPSerializer,
     VerifyPasswordResetOTPSerializer,
+    RequestLoginOTPSerializer,
+    VerifyLoginOTPSerializer,
     VerifyEmailSerializer,
     GoogleAuthSerializer,
     SetPasswordSerializer,
 )
 
-from .utils import sendotp_via_email, send_signup_otp_email, send_welcome_email, send_in_background
+from .utils import (
+    sendotp_via_email,
+    send_signup_otp_email,
+    send_login_otp_email,
+    send_welcome_email,
+    send_in_background,
+)
 
 EMAIL_NOT_SENT = "We could not send the verification code. Please try again in a few minutes."
 from .lockout import (
@@ -155,7 +163,117 @@ class LoginView(generics.GenericAPIView):
             "refresh": tokens['refresh_token'],
             "access": tokens['access_token']
         }, status=status.HTTP_200_OK)
-    
+
+
+LOGIN_OTP_SENT = "If this account exists, a sign-in code has been sent."
+
+
+def _login_otp_user(identifier):
+    """Find the account for a passwordless sign-in request. Email or username."""
+    identifier = (identifier or '').strip()
+    if not identifier:
+        return None
+    return CustomUser.objects.filter(
+        Q(email__iexact=identifier) | Q(username__iexact=identifier)
+    ).first()
+
+
+class RequestLoginOtpView(generics.GenericAPIView):
+    """Email a single-use sign-in code. The response does not say whether the account exists."""
+
+    serializer_class = RequestLoginOTPSerializer
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth_login_otp'
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        identifier = serializer.validated_data['username_or_email']
+        user = _login_otp_user(identifier)
+
+        # Unverified, inactive, and suspended accounts get the same generic reply.
+        # Password login already sends unverified users to the signup code page.
+        if (
+            user is None
+            or not user.is_active
+            or user.is_suspended
+            or not user.is_email_verified
+        ):
+            return Response({"message": LOGIN_OTP_SENT}, status=status.HTTP_200_OK)
+
+        EmailVerification.objects.filter(
+            email=user.email,
+            verification_type='login',
+            is_verified=False,
+        ).update(is_verified=True)
+
+        verification, otp = EmailVerification.create_otp_verification(
+            email=user.email,
+            verification_type='login',
+            user=user,
+            expiry_minutes=10,
+        )
+        if not send_login_otp_email(user.email, otp, user.first_name or user.username):
+            verification.delete()
+            return Response({"error": EMAIL_NOT_SENT}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        logging.info("Login OTP requested")
+        return Response({
+            "success": True,
+            "message": LOGIN_OTP_SENT,
+        }, status=status.HTTP_200_OK)
+
+
+class VerifyLoginOtpView(generics.GenericAPIView):
+    """Consume a sign-in code and return the same JWT pair as password login."""
+
+    serializer_class = VerifyLoginOTPSerializer
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth_otp_verify'
+
+    def post(self, request, *args, **kwargs):
+        data = request.data if hasattr(request.data, 'get') else {}
+        identifier = str(data.get('email') or '').strip()
+        client_ip = sign_in_client_ip(request)
+        if is_locked_out('user', identifier):
+            return Response({"error": LOCKOUT_MESSAGE}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        if is_locked_out('ip', client_ip, IP_MAX_FAILED_ATTEMPTS):
+            return Response({"error": LOCKOUT_MESSAGE}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
+        serializer = self.get_serializer(data=request.data)
+        try:
+            serializer.is_valid(raise_exception=True)
+        except ValidationError:
+            record_failed_attempt('user', identifier)
+            record_failed_attempt('ip', client_ip)
+            raise
+
+        verification = serializer.validated_data['verification']
+        user = serializer.validated_data['user']
+        verification.mark_verified()
+        EmailVerification.objects.filter(
+            email=user.email,
+            verification_type='login',
+            is_verified=False,
+        ).update(is_verified=True)
+        clear_failed_attempts('user', identifier)
+
+        tokens = user.tokens()
+        logging.info(f"Login OTP verified for user {user.id}")
+        return Response({
+            "message": "Login successful",
+            "user": {
+                "username": user.username,
+                "email": user.email,
+                "role": user.role,
+            },
+            "refresh": tokens['refresh_token'],
+            "access": tokens['access_token'],
+        }, status=status.HTTP_200_OK)
+
+
 # password forgot view
 class ForgotPasswordView(generics.GenericAPIView):
     serializer_class = ForgotPasswordSerializer
