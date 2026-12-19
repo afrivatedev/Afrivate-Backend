@@ -1,159 +1,59 @@
-from django.conf import settings
 from django.urls import reverse
-
-from sendgrid import SendGridAPIClient
-from sendgrid.helpers.mail import Mail, Email, To # , Content
 
 import logging
 import re
 
-logger = logging.getLogger(__name__)
-
+from Authentication.utils import deliver_html_email, greeting_line, render_branded_email
 from Afrivate.settings import ALLOWED_DOMAINS, BLACKLISTED_DOMAINS, BAD_PATTERNS
 
+logger = logging.getLogger(__name__)
+
+
 def send_waitlist_verification_email(request, token, email):
-    """Send verification email using SendGrid"""
- 
-    # Build VERIFICATION URL
+    """Send the waitlist verification link through the same mail path as account codes."""
     verification_url = request.build_absolute_uri(
-            reverse('accounts:verify-email') + f'?token={token}'
-        )
-    logging.info(f"Verification URL for {email}: {verification_url}")
+        reverse('accounts:verify-email') + f'?token={token}'
+    )
+    logging.info("Waitlist verification link prepared")
+    html = render_branded_email(
+        "Confirm your email to join the AfriVate waitlist.",
+        "Waitlist",
+        "Verify your email",
+        [
+            "Hello,",
+            "Thank you for joining the AfriVate waitlist.",
+            "Use the button below to verify your email address. This link expires in 20 minutes.",
+        ],
+        action_label="Verify email",
+        action_url=verification_url,
+    )
+    sent = deliver_html_email("Verify your AfriVate waitlist email", email, html)
+    if sent:
+        logging.info("Waitlist verification email sent")
+    else:
+        logger.error("Waitlist verification email was not sent")
+    return sent
 
-    # verification_url = f"{settings.FRONTEND_URL}/verify-email/?token={token}"
-    
-    html_content=f'''
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        </head>
-        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-            <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
-                <h1 style="color: white; margin: 0;">Welcome to Afrivate!</h1>
-            </div>
-            
-            <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px;">
-                <h2 style="color: #333; margin-top: 0;">Verify Your Email Address</h2>
-                
-                <p>Thank you for joining the Afrivate waitlist! We're excited to have you on board.</p>
-                
-                <p>Please click the button below to verify your email address and secure your spot:</p>
-                
-                <div style="text-align: center; margin: 30px 0;">
-                    <a href="{verification_url}" 
-                       style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); 
-                              color: white; 
-                              padding: 15px 40px; 
-                              text-decoration: none; 
-                              border-radius: 5px; 
-                              font-weight: bold;
-                              display: inline-block;">
-                        Verify Email
-                    </a>
-                </div>
-                
-                <p style="color: #666; font-size: 14px;">
-                    Or copy and paste this link into your browser:<br>
-                    <a href="{verification_url}" style="color: #667eea; word-break: break-all;">{verification_url}</a>
-                </p>
-                
-                <p style="color: #999; font-size: 12px; margin-top: 30px;">
-                    This link will expire in 20 minutes. If you didn't request this, please ignore this email.
-                </p>
-            </div>
-            
-            <div style="text-align: center; margin-top: 20px; color: #999; font-size: 12px;">
-                <p>&copy; 2026 AfriVate. All rights reserved.</p>
-            </div>
-        </body>
-        </html>
-        '''
-    
-    subject='Welcome  - Afrivate Waitlist'
-    try:
-        message = Mail(
-        from_email=Email(settings.DEFAULT_FROM_EMAIL, 'AfriVate'),
-        to_emails=To(email),
-        subject=subject,
-        html_content=html_content)
-
-        sg = SendGridAPIClient(settings.SENDGRID_API_KEY)
-        response = sg.send(message)
-        logging.info(f"SendGrid response status for {email}: {response.status_code}")
-
-        if response.status_code == 202:
-            logging.info(f"Verification email sent successfully to {email}")
-            return True
-        else:
-            logging.warning(f"SendGrid returned status {response.status_code} for {email}")
-            return False
-        
-    except Exception as e:
-        logger.error(f"SendGrid Error for {email}: {str(e)}")
-        return False
 
 def send_welcome_email(email, name):
-    """Send welcome email to new waitlist user using SendGrid"""
-    subject = 'Welcome to Afrivate!'
-
-    html_content=f'''
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        </head>
-        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-            <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
-                <h1 style="color: white; margin: 0;">Welcome to Afrivate!</h1>
-            </div>
-            
-            <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px;">
-                <h2 style="color: #333; margin-top: 0;">Welcome to Afrivate!</h2>
-                
-                <p>Thank you for joining the Afrivate Volunteer Module waitlist. We’re excited to have you with us.</p>
-                <p>By joining the waitlist, you’ve taken the first step toward gaining real-world experience, building practical skills, and contributing meaningfully to projects that drive Africa forward.</p>
-                <p>Here’s what happens next:</p>
-                <ul>
-                    <li>You’ll be among the first to get access when the Volunteer Module launches</li>
-                    <li>We’ll share important updates, timelines, and next steps directly with you</li>
-                    <li>You’ll receive early information on how to get started and what to expect</li>
-                </ul>
-
-                <p>Afrivate isn’t just about volunteering, it’s about growth, clarity, and community. We’re intentional about building opportunities that help you learn by doing and stand out professionally.</p>
-                <p>We’ll be in touch soon. Welcome to the journey!</p>
-                <p>— The Afrivate Team</p>
-            <div style="text-align: center; margin-top: 20px; color: #999; font-size: 12px;">
-                <p>&copy; 2026 AfriVate. All rights reserved.</p>
-            </div>
-        </body>
-
-        </html>
-        '''
-
-    try:
-        message = Mail(
-        from_email=Email(settings.DEFAULT_FROM_EMAIL, 'AfriVate'),
-        to_emails=To(email),
-        subject=subject,
-        html_content=html_content)
-
-        sg = SendGridAPIClient(settings.SENDGRID_API_KEY)
-        response = sg.send(message)
-        logging.info(f"SendGrid response status for {email}: {response.status_code}")
-
-        if response.status_code == 202:
-            logging.info(f"Welcome email sent successfully to {email}")
-            return True
-        else:
-            logging.warning(f"SendGrid returned status {response.status_code} for {email}")
-            return False
-        
-    except Exception as e:
-        logger.error(f"SendGrid Error for {email}: {str(e)}")
-        return False
+    """Send the waitlist welcome through the same mail path as account codes."""
+    html = render_branded_email(
+        "You are on the AfriVate waitlist.",
+        "Waitlist",
+        "Welcome to AfriVate",
+        [
+            greeting_line(name),
+            "Thank you for joining the AfriVate Volunteer Module waitlist.",
+            "You will be among the first to get access when the Volunteer Module launches. We will share updates, timelines, and next steps with you.",
+            "We will be in touch soon.",
+        ],
+    )
+    sent = deliver_html_email("Welcome to the AfriVate waitlist", email, html)
+    if sent:
+        logging.info("Waitlist welcome email sent")
+    else:
+        logger.error("Waitlist welcome email was not sent")
+    return sent
 
 def matches_bad_pattern(email: str) -> bool:
     return any(re.search(p, email.lower()) for p in BAD_PATTERNS)

@@ -4,7 +4,10 @@
 2. The locked IP is refused even with the right password for an existing account.
 3. Another IP is not affected.
 4. Spoofing X-Forwarded-For does not get around the lock.
+5. The same IP lock applies to admin sign-in.
 """
+from unittest.mock import patch
+
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -58,3 +61,30 @@ class PerIpSignInLimitTests(TestCase):
         self._fail_many('198.51.100.7', 19)
         response = self._login('ipuser', GOOD_PASSWORD, '198.51.100.7')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+
+@override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
+class AdminPerIpSignInLimitTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        from adminpanel.models import AdminUser
+        self.admin = AdminUser.objects.create(full_name='Admin One', email='admin-ip@afrivate.test')
+        self.admin.set_password(GOOD_PASSWORD)
+        self.admin.save()
+        self.url = reverse('admin-login')
+
+    def _login(self, email, password, ip):
+        return APIClient().post(
+            self.url, {'email': email, 'password': password},
+            format='json', HTTP_X_ADMIN_REQUEST='1', REMOTE_ADDR=ip,
+        )
+
+    def test_twenty_admin_failures_from_one_ip_lock_that_ip(self):
+        with patch('rest_framework.throttling.ScopedRateThrottle.allow_request', return_value=True):
+            for i in range(20):
+                response = self._login(f'nobody{i}@afrivate.test', 'wrong-guess', '198.51.100.17')
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            locked = self._login('admin-ip@afrivate.test', GOOD_PASSWORD, '198.51.100.17')
+            other = self._login('admin-ip@afrivate.test', GOOD_PASSWORD, '198.51.100.18')
+        self.assertEqual(locked.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertEqual(other.status_code, status.HTTP_200_OK)

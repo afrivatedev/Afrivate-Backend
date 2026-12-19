@@ -163,7 +163,7 @@ def render_branded_email(preheader, eyebrow, headline, lines, code=None, action_
             "style=\"margin:4px 0 20px;\">"
             "<tr><td align=\"center\" style=\"background:#F0E7F6;border:1px solid #EBDCEB;"
             "border-radius:14px;padding:20px 12px;\">"
-            "<div style=\"font-family:Consolas,Courier New,monospace;font-size:32px;"
+            "<div class=\"otp-code\" style=\"font-family:Consolas,Courier New,monospace;font-size:32px;"
             "font-weight:700;letter-spacing:8px;color:#8D4087;\">"
             f"{escape(str(code))}</div>"
             "<div style=\"margin-top:8px;font-family:Arial,Helvetica,sans-serif;"
@@ -180,40 +180,64 @@ def render_branded_email(preheader, eyebrow, headline, lines, code=None, action_
             f"color:#ffffff;text-decoration:none;\">{escape(action_label)}</a>"
             "</td></tr></table>"
         )
+    # Fluid blocks wrap on a narrow screen even when a mail app drops the
+    # stylesheet. The media query then stacks the letterhead cleanly.
+    mobile_css = """
+    <style type="text/css">
+      @media only screen and (max-width: 520px) {
+        .email-shell { width: 100% !important; }
+        .email-pad { padding-left: 16px !important; padding-right: 16px !important; }
+        .header-logo, .header-copy, .footer-col {
+          display: block !important;
+          width: 100% !important;
+          max-width: 100% !important;
+        }
+        .header-copy {
+          margin: 12px 0 0 0 !important;
+          padding: 12px 0 0 0 !important;
+          border-left: 0 !important;
+          border-top: 3px solid #8D4087 !important;
+        }
+        .footer-col {
+          border-left: 0 !important;
+          padding: 0 0 12px 0 !important;
+        }
+        .footer-col-last { padding-bottom: 0 !important; }
+        .otp-code { font-size: 28px !important; letter-spacing: 4px !important; }
+      }
+    </style>
+    """
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{escape(headline)}</title>
+{mobile_css}
 </head>
 <body style="margin:0;padding:0;background:#F7F2F0;">
+{mobile_css}
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#F7F2F0;">{escape(preheader)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F7F2F0;">
   <tr>
     <td align="center" style="padding:28px 12px;">
-      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#ffffff;">
+      <table role="presentation" class="email-shell" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#ffffff;">
         <tr>
-          <td style="padding:22px 24px 16px;background:#ffffff;">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-              <tr>
-                <td valign="middle" width="230" style="width:230px;">
-                  <img src="{escape(logo_src)}" alt="AfriVate. Elevating Life in Africa." width="210" style="display:block;width:210px;max-width:100%;height:auto;border:0;">
-                </td>
-                <td width="18" style="width:18px;border-left:3px solid #8D4087;font-size:0;line-height:0;">&nbsp;</td>
-                <td valign="middle" style="padding-left:16px;font-family:Arial,Helvetica,sans-serif;color:#000000;">
-                  <div style="font-size:15px;font-weight:700;line-height:1.3;">AfriVate Technologies Ltd</div>
-                  <div style="margin-top:4px;font-size:13px;line-height:1.45;">support@afrivate.africa<br>afrivate.africa</div>
-                </td>
-              </tr>
-            </table>
+          <td class="email-pad" style="padding:22px 24px 16px;background:#ffffff;">
+            <div class="header-logo" style="display:inline-block;vertical-align:middle;width:210px;max-width:100%;">
+              <img src="{escape(logo_src)}" alt="AfriVate. Elevating Life in Africa." width="210" style="display:block;width:100%;max-width:210px;height:auto;border:0;">
+            </div>
+            <div class="header-copy" style="display:inline-block;vertical-align:middle;max-width:100%;box-sizing:border-box;margin-left:14px;padding:8px 0 8px 16px;border-left:3px solid #8D4087;font-family:Arial,Helvetica,sans-serif;color:#000000;">
+              <div style="font-size:15px;font-weight:700;line-height:1.3;">AfriVate Technologies Ltd</div>
+              <div style="margin-top:4px;font-size:13px;line-height:1.45;word-break:break-word;">support@afrivate.africa<br>afrivate.africa</div>
+            </div>
           </td>
         </tr>
         <tr>
           <td style="height:8px;background:#8D4087;font-size:0;line-height:0;">&nbsp;</td>
         </tr>
         <tr>
-          <td style="padding:28px 28px 8px;">
+          <td class="email-pad" style="padding:28px 28px 8px;">
             <div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:#8D4087;">{escape(eyebrow)}</div>
             <h1 style="margin:8px 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:1.25;font-weight:700;color:#000000;">{escape(headline)}</h1>
             {paragraphs}
@@ -222,28 +246,24 @@ def render_branded_email(preheader, eyebrow, headline, lines, code=None, action_
           </td>
         </tr>
         <tr>
-          <td style="padding:4px 28px 24px;">
+          <td class="email-pad" style="padding:4px 28px 24px;">
             <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#000000;">If you did not ask for this email, you can ignore it. Your account stays as it is.</p>
           </td>
         </tr>
         <tr>
           <td style="background:#8D4087;padding:16px 18px 18px;">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-              <tr>
-                <td valign="top" width="34%" style="width:34%;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.45;color:#ffffff;">
-                  <div style="font-weight:700;letter-spacing:0.4px;">HEAD OFFICE</div>
-                  AfriVate Technologies Ltd<br>Abuja, Nigeria
-                </td>
-                <td valign="top" width="33%" style="width:33%;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.45;color:#ffffff;border-left:1px solid #ffffff;padding-left:12px;">
-                  <div style="font-weight:700;letter-spacing:0.4px;">CONTACT</div>
-                  support@afrivate.africa
-                </td>
-                <td valign="top" width="33%" style="width:33%;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.45;color:#ffffff;border-left:1px solid #ffffff;padding-left:12px;">
-                  <div style="font-weight:700;letter-spacing:0.4px;">WEB</div>
-                  <a href="{escape(site)}" style="color:#ffffff;text-decoration:none;">afrivate.africa</a>
-                </td>
-              </tr>
-            </table>
+            <div class="footer-col" style="display:inline-block;vertical-align:top;width:100%;max-width:168px;box-sizing:border-box;padding:0 12px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.45;color:#ffffff;">
+              <div style="font-weight:700;letter-spacing:0.4px;">HEAD OFFICE</div>
+              AfriVate Technologies Ltd<br>Abuja, Nigeria
+            </div>
+            <div class="footer-col" style="display:inline-block;vertical-align:top;width:100%;max-width:176px;box-sizing:border-box;padding:0 12px;border-left:1px solid #ffffff;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.45;color:#ffffff;word-break:break-word;">
+              <div style="font-weight:700;letter-spacing:0.4px;">CONTACT</div>
+              support@afrivate.africa
+            </div>
+            <div class="footer-col footer-col-last" style="display:inline-block;vertical-align:top;width:100%;max-width:140px;box-sizing:border-box;padding:0 0 0 12px;border-left:1px solid #ffffff;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.45;color:#ffffff;">
+              <div style="font-weight:700;letter-spacing:0.4px;">WEB</div>
+              <a href="{escape(site)}" style="color:#ffffff;text-decoration:none;">afrivate.africa</a>
+            </div>
           </td>
         </tr>
       </table>
