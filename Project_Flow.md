@@ -218,6 +218,15 @@ Below is a simplified map showing how screens/pages connect to each other:
 
 > ⚠️ If the user has not verified their email, login will fail with an error.
 
+They can also sign in without a password:
+
+1. User chooses **Sign in without a password** and enters their email.
+2. Frontend calls `POST /api/auth/login-otp/`.
+3. Backend emails a **6-digit code** if that verified account exists. The reply is the same either way.
+4. User enters the code.
+5. Frontend calls `POST /api/auth/verify-login-otp/`.
+6. Backend consumes the code and returns the same tokens as password login.
+
 ---
 
 ### 5.5 — Forgot Password
@@ -497,6 +506,49 @@ The frontend should handle this automatically and invisibly:
 - ✅ **Success:** Store `access` and `refresh` tokens and the user's `role`. Redirect to the correct dashboard based on role.
 - ❌ **Error (401):** Show "Incorrect email or password."
 - ❌ **Error (403):** Show "Please verify your email before logging in."
+
+---
+
+#### `POST /api/auth/login-otp/` — Request a sign-in code
+
+- **What it does:** Emails a 6-digit passwordless sign-in code to a verified account.
+- **When to call:** When the user asks to sign in without a password.
+- **Auth required:** No.
+
+**Request body:**
+```json
+{
+  "username_or_email": "jane@example.com"
+}
+```
+
+**Success response (200 OK):**
+```json
+{
+  "success": true,
+  "message": "If this account exists, a sign-in code has been sent."
+}
+```
+
+The reply is the same when the account does not exist. The code lasts 10 minutes and works once.
+
+---
+
+#### `POST /api/auth/verify-login-otp/` — Sign in with the emailed code
+
+- **What it does:** Checks the sign-in code and returns JWT tokens.
+- **When to call:** After the user enters the 6-digit code.
+- **Auth required:** No.
+
+**Request body:**
+```json
+{
+  "email": "jane@example.com",
+  "otp": "123456"
+}
+```
+
+**Success response (200 OK):** same shape as `POST /api/auth/login/`.
 
 ---
 

@@ -71,6 +71,7 @@ class EmailVerification(models.Model):
         ('waitlist', 'Waitlist'),
         ('user_signup', 'User Signup'),
         ('password_reset', 'Password Reset'),
+        ('login', 'Login'),
         # ('email_change', 'Email Change')
     )
 
@@ -121,21 +122,28 @@ class EmailVerification(models.Model):
     
     @classmethod
     def create_otp_verification(cls, email, verification_type, user=None, expiry_minutes=10):
-        
         import random
+        from django.db import IntegrityError
 
         email = email.lower().strip()
-        otp = str(random.randint(100000, 999999))
         expires_at = timezone.now() + timedelta(minutes=expiry_minutes)
-        
-        verification = cls.objects.create(
-            email=email,
-            verification_type=verification_type,
-            token=otp,
-            expires_at=expires_at,
-            user=user
-        )
-        return verification, otp
+
+        # token is unique across every verification row, so retry if this 6-digit
+        # code is already stored on another record.
+        for _ in range(12):
+            otp = str(random.randint(100000, 999999))
+            try:
+                verification = cls.objects.create(
+                    email=email,
+                    verification_type=verification_type,
+                    token=otp,
+                    expires_at=expires_at,
+                    user=user
+                )
+                return verification, otp
+            except IntegrityError:
+                continue
+        raise RuntimeError("Could not allocate a unique OTP")
     
     
     def is_valid(self):

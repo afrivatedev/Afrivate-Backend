@@ -319,6 +319,51 @@ class VerifyRegistrationOTPSerializer(serializers.Serializer):
             
         return attrs 
     
+class RequestLoginOTPSerializer(serializers.Serializer):
+    username_or_email = serializers.CharField()
+
+    def validate_username_or_email(self, value):
+        value = (value or '').strip()
+        if not value:
+            raise serializers.ValidationError("Email or username is required.")
+        return value
+
+
+class VerifyLoginOTPSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp = serializers.CharField(max_length=6)
+
+    def validate(self, attrs):
+        email = attrs.get('email').lower().strip()
+        otp = (attrs.get('otp') or '').strip()
+        attrs['email'] = email
+
+        verification = EmailVerification.objects.filter(
+            email=email,
+            token=otp,
+            verification_type='login',
+            is_verified=False
+        ).order_by('-created_at').first()
+
+        # Same message for a missing account, a wrong code, and an expired code
+        # so this endpoint does not say whether the email is registered.
+        invalid = {'otp': 'Invalid or expired OTP code.'}
+        if not verification or verification.is_expired():
+            raise serializers.ValidationError(invalid)
+
+        try:
+            user = CustomUser.objects.get(email=email)
+        except CustomUser.DoesNotExist:
+            raise serializers.ValidationError(invalid)
+
+        if not user.is_active or user.is_suspended or not user.is_email_verified:
+            raise serializers.ValidationError(invalid)
+
+        attrs['verification'] = verification
+        attrs['user'] = user
+        return attrs
+
+
 class VerifyPasswordResetOTPSerializer(serializers.Serializer):
     email = serializers.EmailField()
     otp = serializers.CharField(max_length=6)

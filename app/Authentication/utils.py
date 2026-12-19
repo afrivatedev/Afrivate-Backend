@@ -295,6 +295,28 @@ def send_signup_otp_email(email, otp, username="User"):
     return sent
 
 
+def send_login_otp_email(email, otp, username="User"):
+    """Send a passwordless sign-in code. Return True when it is accepted."""
+    sent = deliver_html_email(
+        "Your AfriVate sign-in code",
+        email,
+        render_branded_email(
+            "Your AfriVate sign-in code is inside.",
+            "Sign in",
+            "Enter this code to sign in",
+            [
+                greeting_line(username),
+                "Use this code to sign in to AfriVate. It expires in 10 minutes and works once.",
+                "If you did not ask to sign in, you can ignore this email.",
+            ],
+            code=otp,
+        ),
+    )
+    if sent:
+        logging.info("Login OTP sent")
+    return sent
+
+
 def sendotp_via_email(email, otp, username="User"):
     """Send a password-reset code. Return True when it is accepted."""
     sent = deliver_html_email(
