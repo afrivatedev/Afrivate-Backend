@@ -55,11 +55,11 @@ Django / DRF (Render web service, Gunicorn)
 ## Authentication flow
 
 1. Register creates an unverified user and emails a 6-digit OTP.
-2. Verify OTP returns an access token (1 hour) and a refresh token (6 hours).
-3. Login returns the same pair for verified users.
+2. Verify OTP returns an access token (1 hour) and a refresh token (6 hours, or 30 days with Remember me).
+3. Login returns the same pair for verified users. Remember me is optional and defaults to off.
 4. Passwordless sign-in emails a 6-digit code. Verifying that code returns the same pair.
 5. Google sign-in verifies the Google ID token, then returns the same pair.
-6. Refresh rotates the refresh token. The old one is blacklisted.
+6. Refresh rotates the refresh token. The old one is blacklisted. A remembered session stays 30 days.
 
 ## Environment variables
 

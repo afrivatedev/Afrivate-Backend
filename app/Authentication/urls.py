@@ -1,9 +1,8 @@
 from django.urls import path, include
 from .views import *
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
-)
+from rest_framework_simplejwt.views import TokenRefreshView
+
+from .serializers import RememberTokenRefreshSerializer
 
 app_name = "accounts"
 
@@ -16,7 +15,11 @@ urlpatterns = [
 
     # The plain token/ login route was removed: it had no rate limit and issued tokens
     # without the email-verified, active and suspended checks that LoginView applies.
-    path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path(
+        'token/refresh/',
+        TokenRefreshView.as_view(serializer_class=RememberTokenRefreshSerializer),
+        name='token_refresh',
+    ),
     
     path('forgot-password/', ForgotPasswordView.as_view(), name='forgot-password'),
     path('verify-password-reset-otp/', VerifyPasswordResetOtpView.as_view(), name='verify-password-reset-otp'),

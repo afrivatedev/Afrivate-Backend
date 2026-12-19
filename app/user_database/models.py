@@ -48,14 +48,16 @@ class CustomUser(AbstractUser):
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username', 'role']
 
-    def tokens(self):
-        """somewhere in the jwt code, there is a table storing these code alongside the attached
-        custom claims"""
+    def tokens(self, remember=False):
+        """Mint a JWT pair. Remember me keeps a longer refresh token."""
+        from Authentication.tokens import apply_refresh_lifetime
+
         refresh = RefreshToken.for_user(self)
 
         # attach custom claims
         refresh['role'] = self.role
         refresh['email'] = self.email
+        apply_refresh_lifetime(refresh, remember)
 
         return {
             "refresh_token": str(refresh),
