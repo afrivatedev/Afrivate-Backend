@@ -277,7 +277,7 @@ REST_FRAMEWORK = {
         'anon':                 '100/minute',
         'auth_google':          '20/hour',
         'auth_register':        '5/hour',
-        'auth_login':           '10/hour',
+        'auth_login':           '100/min',  # per IP flood guard; brute force is stopped by the failed-attempt limits in Authentication/lockout.py
         'auth_otp_verify':      '10/hour',
         'auth_resend_otp':      '5/hour',
         'auth_verify_email':    '30/hour',

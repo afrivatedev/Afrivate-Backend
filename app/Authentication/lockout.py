@@ -11,6 +11,9 @@ import hashlib
 from django.core.cache import cache
 
 MAX_FAILED_ATTEMPTS = 5
+# Per client IP, across all accounts. Higher than the per-account limit so a shared
+# network (office, campus, mobile carrier NAT) is not locked out by one person's typos.
+IP_MAX_FAILED_ATTEMPTS = 20
 LOCKOUT_SECONDS = 15 * 60
 LOCKOUT_MESSAGE = "Too many failed sign-in attempts. Please try again in about 15 minutes."
 
@@ -20,10 +23,10 @@ def _key(scope, identifier):
     return f"signin-fail:{scope}:{digest}"
 
 
-def is_locked_out(scope, identifier):
+def is_locked_out(scope, identifier, limit=MAX_FAILED_ATTEMPTS):
     if not identifier:
         return False
-    return (cache.get(_key(scope, identifier)) or 0) >= MAX_FAILED_ATTEMPTS
+    return (cache.get(_key(scope, identifier)) or 0) >= limit
 
 
 def record_failed_attempt(scope, identifier):
