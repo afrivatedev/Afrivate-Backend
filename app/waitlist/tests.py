@@ -171,6 +171,20 @@ class WaitlistEmailViewTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('errors', response.data)
 
+    @patch('waitlist.utils.deliver_html_email', return_value=True)
+    def test_welcome_email_uses_the_account_mail_path(self, deliver):
+        from waitlist.utils import send_welcome_email
+
+        sent = send_welcome_email('john.doe@gmail.com', 'John Doe')
+        self.assertTrue(sent)
+        deliver.assert_called_once()
+        subject, recipient, html = deliver.call_args[0]
+        self.assertEqual(recipient, 'john.doe@gmail.com')
+        self.assertIn('AfriVate', subject)
+        self.assertIn('waitlist', html.lower())
+        self.assertNotIn('SendGrid', html)
+        self.assertNotIn('afrivate.org', html)
+
     @patch('waitlist.serializers.validate_email_lib', side_effect=_stub_validated_email)
     @patch('waitlist.views.send_welcome_email', return_value=False)
     def test_email_send_failure(self, mock_send_email, mock_validate):

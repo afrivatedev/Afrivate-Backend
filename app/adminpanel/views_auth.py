@@ -16,10 +16,12 @@ from .authentication import (
     set_admin_cookies,
 )
 from Authentication.lockout import (
+    IP_MAX_FAILED_ATTEMPTS,
     LOCKOUT_MESSAGE,
     clear_failed_attempts,
     is_locked_out,
     record_failed_attempt,
+    sign_in_client_ip,
 )
 
 from .models import AdminUser
@@ -38,8 +40,11 @@ class AdminLoginView(APIView):
         require_admin_request(request)
         data = request.data if hasattr(request.data, 'get') else {}
         identifier = str(data.get('email') or '').strip().lower()
-        # Locked per admin account, not per IP, so a spoofed X-Forwarded-For does not reset it.
+        client_ip = sign_in_client_ip(request)
+        # Account lock follows the admin email. The IP lock stops guessing across accounts.
         if is_locked_out('admin', identifier):
+            return Response({'detail': LOCKOUT_MESSAGE}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        if is_locked_out('admin-ip', client_ip, IP_MAX_FAILED_ATTEMPTS):
             return Response({'detail': LOCKOUT_MESSAGE}, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
         serializer = AdminLoginSerializer(data=request.data)
@@ -47,6 +52,7 @@ class AdminLoginView(APIView):
             serializer.is_valid(raise_exception=True)
         except exceptions.ValidationError:
             record_failed_attempt('admin', identifier)
+            record_failed_attempt('admin-ip', client_ip)
             raise
         clear_failed_attempts('admin', identifier)
         admin = serializer.validated_data['admin']

@@ -15,8 +15,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.exceptions import ValidationError
-from rest_framework.settings import api_settings
-from rest_framework.throttling import BaseThrottle, ScopedRateThrottle
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from user_database.age import parse_adult_date_of_birth
@@ -43,6 +42,7 @@ from .lockout import (
     clear_failed_attempts,
     is_locked_out,
     record_failed_attempt,
+    sign_in_client_ip,
 )
 from .sessions import revoke_all_sessions
 
@@ -98,15 +98,6 @@ class RegisterView(generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 # user login view
-def _sign_in_client_ip(request):
-    """The client IP for sign-in limits. Without NUM_PROXIES, DRF trusts X-Forwarded-For,
-    which a client can set to anything, so use the connection address in that case.
-    With NUM_PROXIES set (Render: 1), DRF reads the address added by the proxy."""
-    if api_settings.NUM_PROXIES is None:
-        return request.META.get('REMOTE_ADDR', '')
-    return BaseThrottle().get_ident(request)
-
-
 class LoginView(generics.GenericAPIView):
     serializer_class = CustomUserLoginSerializer
     permission_classes = [AllowAny]
@@ -116,7 +107,7 @@ class LoginView(generics.GenericAPIView):
     def post(self, request, *args, **kwargs):
         data = request.data if hasattr(request.data, 'get') else {}
         identifier = str(data.get('username_or_email') or '').strip()
-        client_ip = _sign_in_client_ip(request)
+        client_ip = sign_in_client_ip(request)
         if is_locked_out('user', identifier):
             return Response({"error": LOCKOUT_MESSAGE}, status=status.HTTP_429_TOO_MANY_REQUESTS)
         if is_locked_out('ip', client_ip, IP_MAX_FAILED_ATTEMPTS):
