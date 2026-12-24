@@ -1,3 +1,4 @@
+from django.conf import settings
 from rest_framework import serializers
 from .models import Application
 from profiles.serializers import PathfinderProfileSerializer, SignedCloudinaryFileField
@@ -57,6 +58,12 @@ class ApplicationSerializer(serializers.ModelSerializer):
         if user.role != 'pathfinder':
             raise serializers.ValidationError("Only Pathfinders can apply for opportunities.")
         return data
+
+    def validate_resume(self, value):
+        max_mb = getattr(settings, "MAX_PROFILE_DOCUMENT_MB", 10)
+        if value is not None and getattr(value, "size", 0) > max_mb * 1024 * 1024:
+            raise serializers.ValidationError(f"File is too large. Max size is {max_mb} MB.")
+        return value
 
     def validate_profile_resume(self, value):
         # Ownership check: a credential can only be attached by the user it

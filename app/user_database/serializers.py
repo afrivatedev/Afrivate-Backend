@@ -406,7 +406,8 @@ class VerifyPasswordResetOTPSerializer(serializers.Serializer):
     
 
 class GoogleAuthSerializer(serializers.Serializer):
-    token = serializers.CharField()  
+    token = serializers.CharField()
+    remember = serializers.BooleanField(required=False, default=False)  
 
     def validate_token(self, value):
         try:

@@ -1,3 +1,4 @@
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
 from rest_framework.test import APIClient
@@ -83,3 +84,19 @@ class ApplicationTests(TestCase):
         })
         self.assertEqual(response.status_code, 400)
         self.assertIn('profile_resume', response.data)
+
+    def test_resume_over_10mb_is_rejected(self):
+        """Uploaded resumes must stay within the 10 MB document limit."""
+        self.client.force_authenticate(user=self.pathfinder_user)
+        too_big = SimpleUploadedFile(
+            'resume.pdf',
+            b'x' * (10 * 1024 * 1024 + 1),
+            content_type='application/pdf',
+        )
+        response = self.client.post('/api/applications/', {
+            'opportunity': self.opp.id,
+            'cover_letter': 'Hi',
+            'resume': too_big,
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('resume', response.data)
