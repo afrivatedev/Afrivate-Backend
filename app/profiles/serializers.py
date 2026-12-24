@@ -68,6 +68,12 @@ class CredentialSerializer(serializers.ModelSerializer):
         fields = ("id", "document_name", "document", "is_verified")
         read_only_fields = ("id", "is_verified")
 
+    def validate_document(self, value):
+        max_mb = getattr(settings, "MAX_PROFILE_DOCUMENT_MB", 10)
+        if value is not None and getattr(value, "size", 0) > max_mb * 1024 * 1024:
+            raise serializers.ValidationError(f"File is too large. Max size is {max_mb} MB.")
+        return value
+
     def _resolve_document_name(self, validated_data):
         # credential_file_path() renames the file to a UUID on upload, so by the time
         # the instance is saved, document.name is the UUID path and the original name

@@ -58,7 +58,7 @@ Django / DRF (Render web service, Gunicorn)
 2. Verify OTP returns an access token (1 hour) and a refresh token (6 hours, or 30 days with Remember me).
 3. Login returns the same pair for verified users. Remember me is optional and defaults to off.
 4. Passwordless sign-in emails a 6-digit code. Verifying that code returns the same pair.
-5. Google sign-in verifies the Google ID token, then returns the same pair.
+5. Google sign-in verifies the Google ID token, then returns the same pair. Remember me is optional and defaults to off. A new Google account still needs a date of birth and must be 18 or older.
 6. Refresh rotates the refresh token. The old one is blacklisted. A remembered session stays 30 days.
 
 ## Environment variables
@@ -74,7 +74,7 @@ Names only. Values live in the hosting dashboard, never in the repo.
 | Cloudinary | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` |
 | Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 | Cache | `REDIS_URL` |
-| Uploads | `MAX_ORG_DOCUMENT_MB` (optional, default 10) |
+| Uploads | `MAX_ORG_DOCUMENT_MB` (optional, default 10), `MAX_PROFILE_DOCUMENT_MB` (optional, default 10) |
 
 The `.env` file for local development goes in the **backend root** (next to `.env.example`). `settings.py` loads it from there.
 

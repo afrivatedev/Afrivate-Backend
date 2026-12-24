@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient, APIRequestFactory
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from user_database.models import CustomUser
 
@@ -112,6 +113,18 @@ class GoogleLoginTests(TestCase):
         self.assertTrue(user.is_email_verified)
         self.assertFalse(user.has_usable_password())
         self.assertFalse(user.check_password('AttackerPass123!'))
+
+    def test_google_login_without_remember_keeps_a_session_refresh_token(self):
+        r = self._login(google_info())
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(RefreshToken(r.data['refresh']).payload.get('remember'))
+
+    def test_google_login_with_remember_keeps_a_thirty_day_refresh_token(self):
+        payload = {'token': 'fake-google-token', 'date_of_birth': '2000-01-15', 'remember': True}
+        with mock.patch('user_database.serializers.id_token.verify_oauth2_token', return_value=google_info()):
+            r = self.client.post(self.url, payload, format='json')
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(RefreshToken(r.data['refresh']).payload.get('remember'))
 
 
 @override_settings(CACHES=TEST_CACHES)

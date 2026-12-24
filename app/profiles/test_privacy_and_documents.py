@@ -14,6 +14,7 @@ from unittest import mock
 
 import cloudinary
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from rest_framework.test import APIClient
 
@@ -233,3 +234,27 @@ class ApplicationResumeLinkTests(TestCase):
         self.assertIn(f'type={PRIVATE_ASSET_TYPE}', link)
         self.assertIn('expires_at=', link)
         self.assertNotIn('/raw/upload/', link)
+
+
+class CredentialSizeTests(TestCase):
+    def setUp(self):
+        _configure_cloudinary()
+        self.user = User.objects.create_user(
+            username='docs', email='docs@example.com', password='password123',
+            role='pathfinder', is_email_verified=True,
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def test_credential_over_10mb_is_rejected(self):
+        too_big = SimpleUploadedFile(
+            'cv.pdf',
+            b'x' * (10 * 1024 * 1024 + 1),
+            content_type='application/pdf',
+        )
+        response = self.client.post('/api/profile/credentials/', {
+            'document_name': 'CV',
+            'document': too_big,
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('document', response.data)

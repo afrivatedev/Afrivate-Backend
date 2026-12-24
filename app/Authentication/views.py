@@ -768,7 +768,7 @@ class GoogleLoginView(generics.GenericAPIView):
             )
             logging.info(f"New user created via Google: user id {user.id} with role {role}")
 
-        tokens = user.tokens()
+        tokens = user.tokens(remember=serializer.validated_data.get('remember', False))
 
         return Response({
             "message": "Google login successful.",
