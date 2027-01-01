@@ -29,10 +29,20 @@ class EngagementRecordViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
+        related = (
+            'volunteer',
+            'volunteer__profile',
+            'volunteer__profile__pathfinder_extra',
+            'organization',
+            'organization__profile',
+            'organization__profile__enabler_extra',
+            'opportunity',
+            'attested_by_user',
+        )
         if user.role == 'pathfinder':
-            return EngagementRecord.objects.filter(volunteer=user)
+            return EngagementRecord.objects.filter(volunteer=user).select_related(*related)
         elif user.role == 'enabler':
-            return EngagementRecord.objects.filter(organization=user)
+            return EngagementRecord.objects.filter(organization=user).select_related(*related)
         return EngagementRecord.objects.none()
 
     def perform_destroy(self, instance):

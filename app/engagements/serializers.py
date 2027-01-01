@@ -21,24 +21,52 @@ class CertificateSerializer(serializers.ModelSerializer):
 class EngagementRecordSerializer(serializers.ModelSerializer):
     tasks = TaskEntrySerializer(many=True, read_only=True)
     certificate = CertificateSerializer(read_only=True)
-    volunteer_name = serializers.CharField(source='volunteer.username', read_only=True)
-    organization_name = serializers.CharField(source='organization.username', read_only=True)
+    volunteer_name = serializers.SerializerMethodField()
+    organization_name = serializers.SerializerMethodField()
+    opportunity_title = serializers.SerializerMethodField()
     attested_by_name = serializers.CharField(source='attested_by_user.username', read_only=True, allow_null=True)
 
     class Meta:
         model = EngagementRecord
         fields = [
             'id', 'volunteer', 'volunteer_name', 'organization', 'organization_name',
-            'opportunity', 'role_title', 'role_skill_tags', 'start_date', 'end_date',
+            'opportunity', 'opportunity_title', 'role_title', 'role_skill_tags', 'start_date', 'end_date',
             'total_hours', 'status', 'attested_by_user', 'attested_by_name', 'attested_at',
             'attestation_notes', 'dispute_reason', 'created_at', 'updated_at', 'tasks', 'certificate'
         ]
         read_only_fields = [
             'id', 'volunteer', 'volunteer_name', 'organization', 'organization_name',
-            'opportunity', 'role_title', 'role_skill_tags', 'start_date', 'status',
+            'opportunity', 'opportunity_title', 'role_title', 'role_skill_tags', 'start_date', 'status',
             'attested_by_user', 'attested_by_name', 'attested_at', 'created_at', 'updated_at',
             'attestation_notes', 'dispute_reason',
         ]
+
+    def get_volunteer_name(self, obj):
+        return _public_person_name(obj.volunteer)
+
+    def get_organization_name(self, obj):
+        return _public_person_name(obj.organization)
+
+    def get_opportunity_title(self, obj):
+        if obj.opportunity_id:
+            try:
+                title = (obj.opportunity.title or "").strip()
+                if title:
+                    return title
+            except Exception:
+                pass
+        return (obj.role_title or "").strip()
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        title = (data.get('opportunity_title') or "").strip()
+        role = (data.get('role_title') or "").strip()
+        # Older accepted applications stored a blank role. Show the opportunity title.
+        if not role and title:
+            data['role_title'] = title
+        if not title and role:
+            data['opportunity_title'] = role
+        return data
 
     def validate(self, attrs):
         changed = HOURS_AND_DATES_FIELDS & set(attrs)

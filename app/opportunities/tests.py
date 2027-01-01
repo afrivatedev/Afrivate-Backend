@@ -1,9 +1,13 @@
+from unittest.mock import patch
+
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from rest_framework.test import APIClient
 
+from organizations.models import Organization, OrganizationDocument, OrganizationRepresentative
 from user_database.models import CustomUser
 from .models import Opportunity
 
@@ -13,6 +17,53 @@ from datetime import timedelta
 TEST_CACHES = {
     'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'},
 }
+
+
+def mock_org_document_storage(test_case):
+    storage = patch(
+        'organizations.storage.PrivateRawMediaCloudinaryStorage.save',
+        return_value='org-docs/fake.pdf',
+    )
+    storage.start()
+    test_case.addCleanup(storage.stop)
+
+
+def make_verified_organisation(user, name='Verified Org'):
+    organization = Organization.objects.create(
+        name=name,
+        organization_type='ngo',
+        country='Nigeria',
+        created_by=user,
+    )
+    OrganizationDocument.objects.create(
+        organization=organization,
+        document_type=OrganizationDocument.DocumentType.CAC_CERTIFICATE,
+        file=SimpleUploadedFile('cac.pdf', b'fake pdf'),
+    )
+    OrganizationDocument.objects.create(
+        organization=organization,
+        document_type=OrganizationDocument.DocumentType.LETTERHEAD,
+        file=SimpleUploadedFile('letterhead.pdf', b'fake pdf'),
+    )
+    for index, full_name in enumerate(('Rep One', 'Rep Two')):
+        representative_user = CustomUser.objects.create_user(
+            username=f'{user.username}-rep{index}',
+            email=f'{user.username}-rep{index}@example.com',
+            password='Pass123!',
+            role='enabler',
+            is_email_verified=True,
+        )
+        OrganizationRepresentative.objects.create(
+            organization=organization,
+            user=representative_user,
+            full_name=full_name,
+            role_title='Coordinator',
+            work_email=f'rep{index}@example.com',
+            phone_number='+2348000000000',
+            social_media_url='https://linkedin.com/in/example',
+            verification_status=OrganizationRepresentative.VerificationStatus.VERIFIED,
+        )
+    return organization
 
 
 @override_settings(CACHES=TEST_CACHES)
@@ -28,6 +79,8 @@ class OpportunityEditWindowTests(TestCase):
             is_email_verified=True,
         )
         self.client.force_authenticate(user=self.enabler)
+        mock_org_document_storage(self)
+        make_verified_organisation(self.enabler)
         self.opportunity = Opportunity.objects.create(
             title='Community Manager',
             opportunity_type='volunteering',
@@ -135,6 +188,69 @@ class OpportunityEditWindowTests(TestCase):
         draft.refresh_from_db()
         self.assertEqual(draft.description, 'Draft updated later.')
         self.assertIsNone(draft.published_at)
+
+
+@override_settings(CACHES=TEST_CACHES)
+class OpportunityPublishVerificationTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.enabler = CustomUser.objects.create_user(
+            username='pending-org', email='pending-org@example.com',
+            password='Pass123!', role='enabler',
+            is_email_verified=True,
+        )
+        self.client.force_authenticate(user=self.enabler)
+        mock_org_document_storage(self)
+        self.list_url = reverse('opportunity-list')
+
+    def test_unverified_organisation_can_save_a_draft(self):
+        response = self.client.post(self.list_url, {
+            'title': 'Draft role',
+            'opportunity_type': 'volunteering',
+            'description': 'Hidden until verification.',
+            'link': 'https://example.org/draft-role',
+            'is_open': False,
+        }, format='json')
+        self.assertEqual(response.status_code, 201)
+        self.assertFalse(response.data['is_open'])
+
+    def test_unverified_organisation_cannot_publish(self):
+        response = self.client.post(self.list_url, {
+            'title': 'Public role',
+            'opportunity_type': 'volunteering',
+            'description': 'Should stay private.',
+            'link': 'https://example.org/public-role',
+            'is_open': True,
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Opportunity.objects.filter(title='Public role').exists())
+
+    def test_unverified_organisation_cannot_reopen_a_draft(self):
+        draft = Opportunity.objects.create(
+            title='Hidden role',
+            opportunity_type='volunteering',
+            description='Draft.',
+            link='https://example.org/hidden-role',
+            created_by=self.enabler,
+            is_open=False,
+        )
+        url = reverse('opportunity-detail', kwargs={'pk': draft.pk})
+        response = self.client.patch(url, {'is_open': True}, format='json')
+        self.assertEqual(response.status_code, 400)
+        draft.refresh_from_db()
+        self.assertFalse(draft.is_open)
+
+    def test_verified_organisation_can_publish(self):
+        make_verified_organisation(self.enabler)
+        response = self.client.post(self.list_url, {
+            'title': 'Verified role',
+            'opportunity_type': 'volunteering',
+            'description': 'Open to volunteers.',
+            'link': 'https://example.org/verified-role',
+            'is_open': True,
+        }, format='json')
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.data['is_open'])
 
 
 @override_settings(CACHES=TEST_CACHES)

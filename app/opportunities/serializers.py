@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from rest_framework.validators import UniqueTogetherValidator
+from organizations.verification import PUBLISH_BLOCKED_MESSAGE, user_can_publish_publicly
 from .models import Opportunity
 
 # write serializers here
@@ -102,4 +103,17 @@ class OpportunitySerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     "The edit window for this opportunity has closed (12h limit)."
                 )
+
+        # Public listings need a fully verified organisation. Drafts stay allowed.
+        # Already-open roles can still be edited or closed without re-checking.
+        if self.instance is None:
+            becoming_public = data.get('is_open', True)
+        else:
+            becoming_public = data.get('is_open') is True and not self.instance.is_open
+        if becoming_public:
+            request = self.context.get('request')
+            user = getattr(request, 'user', None)
+            if user is not None and getattr(user, 'is_authenticated', False):
+                if not user_can_publish_publicly(user):
+                    raise serializers.ValidationError({'is_open': PUBLISH_BLOCKED_MESSAGE})
         return data

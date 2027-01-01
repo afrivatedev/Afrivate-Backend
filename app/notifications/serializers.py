@@ -1,10 +1,51 @@
+import re
 from urllib.parse import urlparse
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import serializers
 from .models import Notification
 
 MAX_MESSAGE_LENGTH = 2000
+_GENERATED_USERNAME = re.compile(r"_\d+$")
+
+
+def sender_display_name(sender):
+    if sender is None:
+        return None
+    full = (sender.get_full_name() or "").strip()
+    if full:
+        return full
+    try:
+        profile = sender.profile
+    except ObjectDoesNotExist:
+        profile = None
+    if profile is not None:
+        try:
+            extra = profile.pathfinder_extra
+        except ObjectDoesNotExist:
+            extra = None
+        if extra is not None:
+            name = " ".join(
+                part for part in [extra.first_name, extra.last_name] if part
+            ).strip()
+            if name:
+                return name
+        try:
+            org = profile.enabler_extra
+        except ObjectDoesNotExist:
+            org = None
+        if org is not None:
+            org_name = (org.name or "").strip()
+            if org_name:
+                return org_name
+            contact = (org.contact_name or "").strip()
+            if contact:
+                return contact
+    username = (sender.username or "").strip()
+    if username and not _GENERATED_USERNAME.search(username):
+        return username
+    return None
 
 
 def validate_notification_link(value):
@@ -58,4 +99,4 @@ class NotificationSerializer(serializers.ModelSerializer):
         sender = obj.sender
         if sender is None:
             return None
-        return sender.get_full_name() or sender.username
+        return sender_display_name(sender)
