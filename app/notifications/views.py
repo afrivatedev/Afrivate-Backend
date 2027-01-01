@@ -51,7 +51,12 @@ class NotificationViewSet(viewsets.ModelViewSet):
             # it as a plain attribute without triggering additional DB queries per row.
             return Notification.objects.filter(
                 Q(recipient=user) | Q(recipient__isnull=True)
-            ).select_related('sender').annotate(
+            ).select_related(
+                'sender',
+                'sender__profile',
+                'sender__profile__pathfinder_extra',
+                'sender__profile__enabler_extra',
+            ).annotate(
                 current_user_read=Exists(
                     Notification.read_by.through.objects.filter(
                         notification_id=OuterRef('pk'),

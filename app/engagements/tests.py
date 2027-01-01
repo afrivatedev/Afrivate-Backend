@@ -207,3 +207,30 @@ class EngagementTests(TestCase):
         self.assertEqual(pdf.status_code, 200)
         self.assertIn("application/pdf", pdf["Content-Type"])
         self.assertTrue(pdf.content.startswith(b"%PDF"))
+
+    def test_engagement_list_uses_display_names_and_opportunity_title(self):
+        volunteer_extra = self.pathfinder.profile.pathfinder_extra
+        volunteer_extra.first_name = "Ada"
+        volunteer_extra.last_name = "Okeke"
+        volunteer_extra.save()
+        org_extra = self.enabler.profile.enabler_extra
+        org_extra.name = "Lagos Food Bank"
+        org_extra.save()
+
+        record = EngagementRecord.objects.create(
+            volunteer=self.pathfinder,
+            organization=self.enabler,
+            opportunity=self.opportunity,
+            role_title="",
+            status="in_progress",
+        )
+
+        self.client.force_authenticate(user=self.pathfinder)
+        response = self.client.get("/api/engagements/engagements/")
+        self.assertEqual(response.status_code, 200)
+        rows = response.data["results"] if isinstance(response.data, dict) else response.data
+        match = next(item for item in rows if str(item["id"]) == str(record.id))
+        self.assertEqual(match["volunteer_name"], "Ada Okeke")
+        self.assertEqual(match["organization_name"], "Lagos Food Bank")
+        self.assertEqual(match["opportunity_title"], "Test Opp")
+        self.assertEqual(match["role_title"], "Test Opp")

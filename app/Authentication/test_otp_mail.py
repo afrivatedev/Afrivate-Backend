@@ -66,6 +66,7 @@ class BrandedMailTests(TestCase):
         self.assertIn("max-width: 520px", html)
         self.assertIn("header-copy", html)
         self.assertIn("footer-col", html)
+        self.assertIn("support@afrivate.africa<br>afrivate.africa", html)
         self.assertNotIn("afrivatehrvolunteert_4199", html)
         self.assertNotIn("afrivate.org", html)
         self.assertNotIn("413 The Fusion", html)
