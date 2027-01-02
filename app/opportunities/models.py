@@ -19,6 +19,8 @@ class Opportunity(models.Model):
         COMPETITION = 'competition', 'Competition'
         TRAINING = 'training', 'Training'
         IMPACT_LOAN = 'impact_loan', 'Impact loan'
+        MICRO_TASKS = 'micro_tasks', 'Micro-tasks'
+        LEADERSHIP = 'leadership', 'Leadership'
 
     title = models.CharField(max_length=255, null=False, blank=False)
     opportunity_type = models.CharField(max_length=100, choices=Category.choices, default=Category.VOLUNTEERING, db_index=True)

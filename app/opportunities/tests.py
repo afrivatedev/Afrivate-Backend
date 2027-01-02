@@ -252,6 +252,18 @@ class OpportunityPublishVerificationTests(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertTrue(response.data['is_open'])
 
+    def test_micro_tasks_and_leadership_types_are_accepted(self):
+        for opportunity_type in ('micro_tasks', 'leadership'):
+            response = self.client.post(self.list_url, {
+                'title': f'{opportunity_type} role',
+                'opportunity_type': opportunity_type,
+                'description': 'Public category listing.',
+                'link': f'https://example.org/{opportunity_type}',
+                'is_open': False,
+            }, format='json')
+            self.assertEqual(response.status_code, 201, response.data)
+            self.assertEqual(response.data['opportunity_type'], opportunity_type)
+
 
 @override_settings(CACHES=TEST_CACHES)
 class SeedDevOpportunitiesCommandTests(TestCase):
