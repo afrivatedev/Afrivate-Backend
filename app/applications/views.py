@@ -13,6 +13,7 @@ from .models import Application
 from user_database.permissions import IsEnablerUser, IsVerifiedUser #, IsPathfinderUser
 from opportunities.permissions import IsOwnerOrReadOnly, IsEnablerOrReadOnly, IsPathfinder
 from notifications.models import Notification
+from notifications.serializers import sender_display_name
 
 # Create your views here.
 
@@ -85,11 +86,13 @@ class ApplicationViewSet(viewsets.ModelViewSet):
         # Targeted notification to the enabler — recipient set to opportunity owner
         # so only that enabler sees this in their notification feed.
         # link is a frontend route, not a backend API URL.
+        applicant_name = sender_display_name(user) or "A volunteer"
         Notification.objects.create(
             recipient=opportunity.created_by,
+            sender=user,
             title="New Application Received",
             message=(
-                f"{user.username} has applied for your opportunity: "
+                f"{applicant_name} has applied for your opportunity: "
                 f"'{opportunity.title}'."
             ),
             type='personal',

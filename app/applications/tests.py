@@ -8,6 +8,7 @@ import cloudinary
 from user_database.models import CustomUser
 from opportunities.models import Opportunity
 from profiles.models import Credential
+from notifications.models import Notification
 
 
 TEST_CACHES = {
@@ -100,3 +101,18 @@ class ApplicationTests(TestCase):
         })
         self.assertEqual(response.status_code, 400)
         self.assertIn('resume', response.data)
+
+    def test_new_application_notification_uses_volunteer_display_name(self):
+        extra = self.pathfinder_user.profile.pathfinder_extra
+        extra.first_name = "Ada"
+        extra.last_name = "Okeke"
+        extra.save()
+        self.client.force_authenticate(user=self.pathfinder_user)
+        response = self.client.post('/api/applications/', {
+            'opportunity': self.opp.id, 'cover_letter': 'Hi',
+        })
+        self.assertEqual(response.status_code, 201)
+        note = Notification.objects.get(recipient=self.enabler_user)
+        self.assertEqual(note.sender_id, self.pathfinder_user.id)
+        self.assertIn("Ada Okeke", note.message)
+        self.assertNotIn(self.pathfinder_user.username, note.message)
